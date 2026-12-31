@@ -8,7 +8,7 @@ import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee } from './help.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgThumb, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
@@ -66,6 +66,8 @@ export class Ui {
             this.escape(); });
         window.addEventListener('keydown', e => this.moveFocus(e));
     }
+    /** 뒤로 물러날 곳이 있는 창인가. 결과 창은 없다. */
+    get canGoBack() { return this.back !== null; }
     get isOpen() { return !this.modal.classList.contains('hidden'); }
     close() {
         if (!this.isOpen)
@@ -134,8 +136,8 @@ export class Ui {
     ask(face, text, buttons, cancel, extra) {
         this.show(h('div', { class: 'paper' }, h('div', { class: 'ask' }, talk(face, text)), h('div', { class: 'buttons' }, extra ?? null, ...buttons.map((b, i) => this.button(b.label, b.kind === 'plain' ? '' : b.kind, b.run, { 'data-first': i === 0 })))), cancel, 420);
     }
-    result(won, moves, time, next, again) {
-        this.show(h('div', { class: 'paper' }, h('div', { class: 'result' }, portrait(won ? 'bohee_happy' : 'jihee_ask'), h('h2', {}, won ? '모두 올렸어요!' : '다음 판은 잘될 거예요'), h('dl', {}, h('div', {}, h('dt', {}, '이동'), h('dd', {}, `${moves}회`)), h('div', {}, h('dt', {}, '시간'), h('dd', {}, time)))), h('div', { class: 'buttons many' }, this.button('새 게임', 'go', next, { 'data-first': true }), this.button('같은 판 다시 하기', '', again))), null, 380);
+    result(won, moves, time, next, again, exit) {
+        this.show(h('div', { class: 'paper' }, h('div', { class: 'result' }, this.iconButton('exit', '나가기', exit), portrait(won ? 'bohee_happy' : 'jihee_ask'), h('h2', {}, won ? '모두 올렸어요!' : '다음 판은 잘될 거예요'), h('dl', {}, h('div', {}, h('dt', {}, '이동'), h('dd', {}, `${moves}회`)), h('div', {}, h('dt', {}, '시간'), h('dd', {}, time)))), h('div', { class: 'buttons many' }, this.button('새 게임', 'go', next, { 'data-first': true }), this.button('같은 판 다시 하기', '', again))), null, 380);
     }
     // ── 설정 ────────────────────────────────────────────────────────────────
     settings(s, playing, act) {

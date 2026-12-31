@@ -17,6 +17,7 @@ HTML5 Canvas + TypeScript 기반 솔리테어 웹 게임
 cd solitaire
 npm test                              # 단위 시험
 node tests/e2e/run.cjs                # 배포본을 브라우저에서 끝까지 두기 (playwright 필요)
+node tests/e2e/back.cjs               # 브라우저의 ← 단추를 진짜로 누르기 (Xvfb, xdotool 필요)
 node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단추의 틈과 넘침을 재기
 ```
 

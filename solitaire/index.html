@@ -17,6 +17,7 @@
     <symbol id="i-auto" viewBox="0 0 24 24"><path d="m6 11 6-6 6 6M6 18l6-6 6 6"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M13.5 4H6.5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6.5 20h7M10.5 12H20M16.5 8l4 4-4 4"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
@@ -34,6 +35,7 @@
       </dl>
       <button class="icon-btn" id="btn-pause" title="일시정지 (Space)" aria-label="일시정지"><svg><use href="#i-pause"/></svg></button>
       <button class="icon-btn" id="btn-settings" title="설정" aria-label="설정"><svg><use href="#i-gear"/></svg></button>
+      <button class="icon-btn" id="btn-exit" title="나가기" aria-label="나가기"><svg><use href="#i-exit"/></svg></button>
     </header>
 
     <nav id="dock">
@@ -46,12 +48,12 @@
     <main id="canvas-wrapper">
       <canvas id="game-canvas"></canvas>
       <img id="stamp" alt="" hidden>
-      <div id="toast" role="status" hidden><img alt=""><p></p></div>
     </main>
   </div>
 
   <!-- 시작 화면 -->
   <section class="overlay" id="start-overlay">
+    <button class="icon-btn corner" id="start-exit" title="나가기" aria-label="나가기"><svg><use href="#i-exit"/></svg></button>
     <div class="start-card">
       <div class="fan" id="start-fan"></div>
       <h2 class="logo">솔리테어</h2>
@@ -67,6 +69,9 @@
 
   <!-- 창: 일시정지, 결과, 묻기, 설정, 도움말을 ui.ts 가 이 안에 그린다. 한 번에 하나만 뜬다. -->
   <section class="overlay hidden" id="modal" role="dialog" aria-modal="true"><div id="panel"></div></section>
+
+  <!-- 짧은 알림. 시작 화면과 창 위에도 보여야 하므로 맨 위에 둔다. -->
+  <div id="toast" role="status" hidden><img alt=""><p></p></div>
 
   <script type="module" src="dist/main.js"></script>
 </body>

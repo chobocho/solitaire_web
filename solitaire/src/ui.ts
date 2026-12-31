@@ -10,7 +10,7 @@ import { HELP, isJihee, type Block, type Example, type Face } from './help.js';
 import type { Settings } from './settings.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgThumb, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
@@ -71,6 +71,8 @@ export class Ui {
     window.addEventListener('keydown', e => this.moveFocus(e));
   }
 
+  /** 뒤로 물러날 곳이 있는 창인가. 결과 창은 없다. */
+  get canGoBack(): boolean { return this.back !== null; }
   get isOpen(): boolean { return !this.modal.classList.contains('hidden'); }
 
   close(): void {
@@ -144,9 +146,9 @@ export class Ui {
     ), cancel, 420);
   }
 
-  result(won: boolean, moves: number, time: string, next: () => void, again: () => void): void {
+  result(won: boolean, moves: number, time: string, next: () => void, again: () => void, exit: () => void): void {
     this.show(h('div', { class: 'paper' },
-      h('div', { class: 'result' },
+      h('div', { class: 'result' }, this.iconButton('exit', '나가기', exit),
         portrait(won ? 'bohee_happy' : 'jihee_ask'),
         h('h2', {}, won ? '모두 올렸어요!' : '다음 판은 잘될 거예요'),
         h('dl', {}, h('div', {}, h('dt', {}, '이동'), h('dd', {}, `${moves}회`)), h('div', {}, h('dt', {}, '시간'), h('dd', {}, time)))),
