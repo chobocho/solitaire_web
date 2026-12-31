@@ -150,15 +150,12 @@ class GameController {
     // ── 설정 ────────────────────────────────────────────────────────────────
     /** 설정 값을 화면과 소리에 입힌다. */
     _applySettings() {
-        const s = this.settings, bg = backgroundOf(s.bg), img = $('bg');
+        const s = this.settings, bg = backgroundOf(s.bg);
         const root = document.documentElement.style;
         root.setProperty('--base', bg.base);
         root.setProperty('--accent', bg.accent);
         document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg.base);
-        img.classList.toggle('turn', bg.turn);
-        const url = assetUrl(bgImage(bg.id));
-        if (img.getAttribute('src') !== url)
-            img.src = url;
+        $('bg').style.backgroundImage = `url(${assetUrl(bgImage(bg.id))})`;
         this.renderer.fx = s.fx;
         this.renderer.accent = bg.accent;
         this.sound.sfx = s.sfx;

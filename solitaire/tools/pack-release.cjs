@@ -13,7 +13,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const [jsPath, outPath] = process.argv.slice(2).filter(a => a !== '--ascii');
 const ASCII = process.argv.includes('--ascii');
-const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.wav': 'audio/wav', '.woff2': 'font/woff2' };
+const MIME = { '.png': 'image/png', '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
 
 const fail = (msg) => { console.error(`pack-release: ${msg}`); process.exit(1); };
 if (!jsPath || !outPath) fail('usage: node tools/pack-release.cjs <bundle.js> <out.html> [--ascii]');
@@ -67,5 +67,5 @@ if (!html.includes('SIL OPEN FONT LICENSE')) fail('font licence missing');
 fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
 fs.writeFileSync(outPath, html);
 const n = (ext) => Object.keys(assets).filter(k => k.endsWith(ext)).length;
-const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2), images = n('.webp') + n('.png'), sounds = n('.wav');
+const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2), images = n('.webp') + n('.png'), sounds = n('.wav') + n('.mp3');
 console.log(ASCII ? `      ${mb} MB (images ${images}, sounds ${sounds}, fonts 2)` : `      ${mb} MB (그림 ${images}장, 소리 ${sounds}개, 글꼴 2벌)`);
