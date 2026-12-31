@@ -3,11 +3,11 @@
 const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('path');
-const URL_ = 'file://' + path.resolve(__dirname, '../../../release/index.html');
+const URL_ = require('url').pathToFileURL(path.resolve(__dirname, '../../../release/index.html')).href;
 const SHOTS = process.argv[2];
 
 (async () => {
-  const at = f => import(path.resolve(__dirname, '../../dist', f));
+  const at = f => import(require('url').pathToFileURL(path.resolve(__dirname, '../../dist', f)));
   const [{ calcLayout, columnYs }, { SolitaireGame }, { solve, layoutFromSeed }, { DeckIndex: D }] =
     await Promise.all(['layout.js', 'solitaire.js', 'solver.js', 'deck.js'].map(at));
   const browser = await chromium.launch();

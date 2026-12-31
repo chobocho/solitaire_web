@@ -1,7 +1,7 @@
 // 화면 찍기: node tests/e2e/shots.cjs <폴더>  (먼저 build.sh)
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
-const OUT = process.argv[2], URL = 'file://' + path.resolve(__dirname, '../../../release/index.html');
+const OUT = process.argv[2], URL = require('url').pathToFileURL(path.resolve(__dirname, '../../../release/index.html')).href;
 const SIZES = [[344, 882], [882, 344], [832, 750], [750, 832], [1920, 1080], [1080, 1920], [360, 640], [374, 800], [844, 390], [374, 420], [667, 331]];
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {

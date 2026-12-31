@@ -169,4 +169,14 @@ test('포기한 판은 더 두거나 이어 갈 수 없다', () => {
 test('버전: 화면에 적힌 것과 package.json 이 같다', () => {
   const v = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')).version;
   assert.ok(readFileSync(new URL('src/ui.ts', root), 'utf8').includes(`VERSION = '${v}'`));
+  // 시작 로고 밑의 것은 스크립트보다 먼저 보여야 해서 index.html 에 적혀 있다
+  assert.equal(/<div id="splash">.*?버전 ([\d.]+)<\/p><\/div>/.exec(readFileSync(new URL('index.html', root), 'utf8'))?.[1], v);
+});
+
+test('파비콘: 정사각형 PNG 이고, 페이지에 통째로 들어가므로 48KB 를 넘지 않는다', () => {
+  const buf = readFileSync(new URL('img/icon.png', root));
+  assert.equal(buf.subarray(1, 4).toString('latin1'), 'PNG');
+  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+  assert.ok(w === h && w >= 180, `${w}x${h}`);
+  assert.ok(buf.length <= 48 * 1024, `${buf.length} bytes`);
 });
