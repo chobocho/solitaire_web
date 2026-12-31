@@ -88,6 +88,9 @@ test('설정: 모르는 값과 깨진 글자는 그 항목만 기본값', () => 
   assert.equal(base.front, 'big');
   assert.equal(defaultSettings(900).front, 'art');
   assert.equal(defaultSettings(900, true).fx, false);
+  assert.equal(base.logo, true);
+  assert.equal(parseSettings('{"logo":false}', base).logo, false);
+  assert.equal(parseSettings('{"fx":true}', base).logo, true);           // 로고가 없던 때의 저장
   assert.deepEqual(parseSettings('{깨짐', base), base);
   assert.deepEqual(parseSettings(null, base), base);
   assert.deepEqual(parseSettings('{"bg":"blue","front":"없음","sfx":"네","music":true}', base), { ...base, bg: 'blue', music: true });

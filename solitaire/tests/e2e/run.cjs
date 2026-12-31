@@ -20,6 +20,7 @@ const SHOTS = process.argv[2];
     // 그린 횟수를 센다
     await page.addInitScript(() => { const raf = requestAnimationFrame; window.__frames = 0; window.__still = () => new Promise(ok => { const n = window.__frames; raf(() => raf(() => raf(() => ok(n === window.__frames)))); }); window.requestAnimationFrame = f => raf(t => { window.__frames++; f(t); }); });
     await page.goto(URL_);
+    await page.click('#splash'); await page.waitForSelector('#splash', { state: 'detached' });     // 시작 로고를 눌러 넘긴다(logo.cjs 가 따로 본다)
     await page.waitForFunction(() => document.querySelector('#bg').style.backgroundImage);
     const g = { page, ctx, errors, shadow: new SolitaireGame() };
     g.moves = async () => Number(await page.textContent('#moves-value'));
@@ -148,7 +149,7 @@ const SHOTS = process.argv[2];
     await page.keyboard.press('Escape');
     await page.reload(); await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['solitaire.settings'])),
-      { bg: 'blue', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true });
+      { bg: 'blue', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true, logo: true });
     // 창이 떠 있는 동안 판의 글쇠가 먹지 않는다
     await page.click('#overlay-start-btn'); await g.settle(); const m = await g.moves();
     await page.keyboard.press('F1'); await page.keyboard.press('s'); await page.keyboard.press('s'); await page.keyboard.press('F1');

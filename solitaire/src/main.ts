@@ -3,6 +3,7 @@ import { Renderer, type DragState } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
 import { guardBack, leavePage } from './leave.js';
+import { runSplash, type Splash } from './splash.js';
 import { GameStorage, formatSavedAt } from './storage.js';
 import { DeckIndex } from './deck.js';
 import { CardNumber } from './card.js';
@@ -40,6 +41,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
 class GameController {
   private game     = new SolitaireGame();
   private sound    = new SoundManager();
+  private splash: Splash | null = null;
   private storage  = new GameStorage();
   private settings: Settings = loadSettings();
   private ui       = new Ui(() => { this.sound.init(); this.sound.play('click'); });
@@ -102,7 +104,13 @@ class GameController {
 
   // ── 초기화 ─────────────────────────────────────────────────────────────
 
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    const ready = this._load();
+    this.splash = runSplash(ready);
+    return ready;
+  }
+
+  private async _load(): Promise<void> {
     try { this.level = localStorage.getItem(DIFFICULTY_KEY) ?? 'easy'; } catch { /* 무시 */ }
     if (this.level !== 'random' && !(DIFFICULTIES as readonly string[]).includes(this.level)) this.level = 'easy';
     this._bindButtons();
@@ -433,6 +441,7 @@ class GameController {
 
   /** 브라우저의 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. */
   private _goBack(): void {
+    if (this.splash?.up) { this.splash.skip(); return; }
     if (!this.ui.isOpen) this._askExit();
     else if (this.ui.canGoBack) this.ui.escape();          // 묻는 창에서는 "계속하기"와 같다
     else this._askExit(this._showingResult ?? undefined);  // 결과 창: 계속하면 결과로 돌아온다
