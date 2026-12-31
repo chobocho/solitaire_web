@@ -27,13 +27,14 @@ export class SoundManager {
         this.buffers = new Map();
         this.musicSrc = null;
         this.wantMusic = false;
+        this.burnBuf = null;
+        this.burnSrc = null;
         this.sfx = true;
     }
     /** 소리를 켠다. 여러 번 불러도 되고, 멈춰 있으면(iOS) 다시 돌린다. */
     init() {
         if (this.ctx) {
-            if (this.ctx.state !== 'running')
-                void this.ctx.resume();
+            this.wake();
             return;
         }
         try {
@@ -52,6 +53,11 @@ export class SoundManager {
         if (this.wantMusic)
             void this.startMusic();
     }
+    /** 멈춰 있으면 돌린다. 아직 누르지 않아 거절되어도 다음 소리에서 다시 해 본다. */
+    wake() {
+        if (this.ctx && this.ctx.state !== 'running')
+            this.ctx.resume().catch(() => { });
+    }
     async load(file) {
         const have = this.buffers.get(file);
         if (have || !this.ctx)
@@ -69,8 +75,7 @@ export class SoundManager {
         const buf = this.buffers.get(FILES[name]);
         if (!this.sfx || !this.ctx || !this.sfxBus || !buf)
             return;
-        if (this.ctx.state !== 'running')
-            void this.ctx.resume();
+        this.wake();
         const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
         src.buffer = buf;
         src.playbackRate.value = rate;
@@ -78,6 +83,24 @@ export class SoundManager {
         src.connect(g).connect(this.sfxBus);
         src.start();
     }
+    /**
+     * 카드가 타는 소리. 에셋에 맞는 소리가 없어 만들어 쓴다: 낮게 깔리는 바람(거른 잡음)에 타닥거리는 짧은 잡음을 흩뿌린다.
+     * 한 번 만들어 간직한다. 22kHz × 1.9초라 몇 밀리초면 된다.
+     */
+    burn() {
+        if (!this.sfx || !this.ctx || !this.sfxBus)
+            return;
+        this.wake();
+        this.burnBuf ?? (this.burnBuf = makeBurn(this.ctx));
+        const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+        src.buffer = this.burnBuf;
+        g.gain.value = 0.7;
+        src.connect(g).connect(this.sfxBus);
+        src.start();
+        this.burnSrc = src;
+    }
+    /** 연출을 건너뛰면 타는 소리도 끊는다. */
+    stopBurn() { this.burnSrc?.stop(); this.burnSrc = null; }
     setMusic(on) {
         this.wantMusic = on;
         if (on)
@@ -107,5 +130,21 @@ export class SoundManager {
             return;
         void (on ? this.ctx.resume() : this.ctx.suspend());
     }
+}
+function makeBurn(ctx) {
+    const rate = 22050, n = Math.floor(rate * 1.9), buf = ctx.createBuffer(1, n, rate), out = buf.getChannelData(0);
+    let low = 0, pop = 0, tone = 0;
+    for (let i = 0; i < n; i++) {
+        const t = i / n, noise = Math.random() * 2 - 1;
+        low += (noise - low) * 0.06; // 낮은 소리만 남긴다
+        if (Math.random() < 26 / rate) {
+            pop = 0.35 + Math.random() * 0.65;
+            tone = 0.15 + Math.random() * 0.5;
+        }
+        pop *= 0.988; // 타닥 하나는 4밀리초쯤
+        const swell = Math.min(1, t * 6) * Math.min(1, (1 - t) * 3); // 붙을 때 커지고 꺼지며 잦아든다
+        out[i] = swell * (low * 1.5 + noise * pop * tone * 0.7);
+    }
+    return buf;
 }
 //# sourceMappingURL=sound.js.map
