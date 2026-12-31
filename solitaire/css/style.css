@@ -212,7 +212,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .version { text-align: center; font-size: 13px; color: rgba(255, 255, 255, .7); }
 .body h3 { font-size: 15px; font-weight: 700; color: var(--accent); }
 .choices { display: grid; gap: 8px; }
-.choices.bgs { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.choices.bgs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .choices.fronts { grid-template-columns: repeat(3, 1fr); }
 .choices.backs { grid-template-columns: repeat(6, 1fr); }
 .choice { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 5px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, .07); font-size: 13px; font-weight: 700; line-height: 1.25; }

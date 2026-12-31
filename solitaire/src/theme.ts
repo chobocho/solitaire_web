@@ -14,18 +14,10 @@ export interface Background {
   turn: boolean;
 }
 
+/** 묶음에는 11장이 있지만 파일 크기 때문에 둘만 담는다. 늘리려면 여기와 tools/sync-assets.sh 의 목록을 함께 고친다. */
 export const BACKGROUNDS: readonly Background[] = [
   { id: 'felt',   name: '초록 펠트', base: '#0f5a2c', accent: '#e6c46a', turn: true  },
   { id: 'walnut', name: '호두나무',  base: '#4a2412', accent: '#e9b872', turn: true  },
-  { id: 'forest', name: '숲',        base: '#1c2413', accent: '#b9e06b', turn: true  },
-  { id: 'ocean',  name: '바닷속',    base: '#103c5a', accent: '#7fe0e6', turn: false },
-  { id: 'sakura', name: '벚꽃',      base: '#49473a', accent: '#ffb9c6', turn: false },
-  { id: 'aurora', name: '얼음 오로라', base: '#4d8fab', accent: '#a9f5cf', turn: false },
-  { id: 'pastel', name: '파스텔',    base: '#c3b3b6', accent: '#ffd9c2', turn: true  },
-  { id: 'space',  name: '우주',      base: '#0d1024', accent: '#b9a4ff', turn: false },
-  { id: 'steam',  name: '증기 기관', base: '#3b281c', accent: '#e8b45c', turn: true  },
-  { id: 'neon',   name: '네온',      base: '#191133', accent: '#ff8ad4', turn: true  },
-  { id: 'cyber',  name: '사이버',    base: '#101820', accent: '#5fe3f2', turn: true  },
 ];
 
 export interface Front { id: string; name: string; about: string; sheet: string }

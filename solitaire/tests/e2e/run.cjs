@@ -135,15 +135,15 @@ const SHOTS = process.argv[2];
       await page.click(`[data-pick="${pick}"]`); await page.waitForTimeout(250); await g.settle();
       const now = await pixels(); assert.notEqual(now, last, `${pick} 이 판에 바로 보인다`); last = now;
     }
-    await page.click('[data-pick="bg:space"]');
+    await page.click('[data-pick="bg:walnut"]');
     assert.notEqual(await page.getAttribute('#bg', 'src'), bg0);
     await page.keyboard.press('Escape');
-    assert.match(await page.textContent('[data-row=look]'), /우주 · 클래식 · 클래식/);
+    assert.match(await page.textContent('[data-row=look]'), /호두나무 · 클래식 · 클래식/);
     await page.click('.toggle:has-text("효과음")'); await page.click('.toggle:has-text("음악")'); await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
     await page.reload(); await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['solitaire.settings'])),
-      { bg: 'space', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true });
+      { bg: 'walnut', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true });
     // 창이 떠 있는 동안 판의 글쇠가 먹지 않는다
     await page.click('#overlay-start-btn'); await g.settle(); const m = await g.moves();
     await page.keyboard.press('F1'); await page.keyboard.press('s'); await page.keyboard.press('s'); await page.keyboard.press('F1');

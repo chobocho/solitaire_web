@@ -11,8 +11,8 @@ PACKS="$GM/gamemaker/core/packs"
 rm -rf asset/img asset/snd asset/font
 mkdir -p asset/img asset/snd asset/font
 
-# 배경 11장과 카드(그림·큰 숫자·뒷면): 묶음 solitaire_art. 조커는 쓰지 않는다.
-cp "$PACKS/solitaire_art_baked/"bg_*.webp asset/img/
+# 배경과 카드(그림·큰 숫자·뒷면): 묶음 solitaire_art. 배경 11장 가운데 쓰는 것만(src/theme.ts 와 같게). 조커는 쓰지 않는다.
+cp "$PACKS/solitaire_art_baked/"bg_{felt,walnut}{,_s}.webp asset/img/
 cp "$PACKS/solitaire_art_baked/"cards_{art,big,backs}.webp asset/img/
 # 처음부터 쓰던 카드(클래식)와 그 뒷면: 묶음 cards. 원본은 이 저장소의 img/ 다.
 cp "$PACKS/cards/cards_256.png" asset/img/cards_classic.png
