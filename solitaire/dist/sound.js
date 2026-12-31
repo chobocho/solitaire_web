@@ -1,157 +1,103 @@
 /**
- * SoundManager - Web Audio API 기반 사운드 효과
- * 외부 라이브러리 없이 Web Audio API만 사용하여 프로그래매틱으로 생성
+ * sound.ts - 효과음과 배경 음악 (Web Audio). 소리는 gamemaker 의 원카드판·화투판 묶음에서 온다.
+ *
+ * 브라우저는 사용자가 누르기 전에는 소리를 내지 못하므로 init() 은 누름 안에서 부른다.
  */
+import { assetBytes } from './assets.js';
+const FILES = {
+    pick: 'onecard_pick', place1: 'onecard_play_1', place2: 'onecard_play_2',
+    flip: 'onecard_flip', back: 'onecard_draw', shuffle: 'onecard_shuffle', deal: 'onecard_deal',
+    error: 'onecard_error', click: 'onecard_click',
+    slap: 'hwatu_slap_1', slap2: 'hwatu_slap_2', slam: 'hwatu_slap_3',
+    finish: 'onecard_finish', win: 'onecard_win', lose: 'onecard_lose',
+};
+const MUSIC = 'onecard_music_table';
+const MUSIC_VOLUME = 0.32;
 export class SoundManager {
     constructor() {
         this.ctx = null;
+        this.sfxBus = null;
+        this.musicBus = null;
         this.buffers = new Map();
-        this._muted = false;
-        this._initialized = false;
+        this.musicSrc = null;
+        this.wantMusic = false;
+        this.sfx = true;
     }
-    async init() {
-        if (this._initialized)
+    /** 소리를 켠다. 여러 번 불러도 되고, 멈춰 있으면(iOS) 다시 돌린다. */
+    init() {
+        if (this.ctx) {
+            if (this.ctx.state !== 'running')
+                void this.ctx.resume();
             return;
+        }
         try {
             this.ctx = new AudioContext();
-            // iOS Safari 등: 사용자 제스처 안에서 생성해도 suspended 로 시작할 수 있음
-            if (this.ctx.state === 'suspended') {
-                await this.ctx.resume().catch(() => { });
-            }
-            await this._generateSounds();
-            this._initialized = true;
-        }
-        catch (e) {
-            console.warn('Web Audio API 초기화 실패:', e);
-        }
-    }
-    get muted() { return this._muted; }
-    toggleMute() { this._muted = !this._muted; }
-    play(name) {
-        if (this._muted || !this.ctx || !this._initialized)
-            return;
-        const buffer = this.buffers.get(name);
-        if (!buffer)
-            return;
-        // iOS Safari: 탭 전환 등으로 suspended 되면 재개
-        if (this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => { });
-        }
-        try {
-            const source = this.ctx.createBufferSource();
-            source.buffer = buffer;
-            const gain = this.ctx.createGain();
-            gain.gain.value = 0.4;
-            source.connect(gain);
-            gain.connect(this.ctx.destination);
-            source.start();
         }
         catch {
-            // 무시
+            return;
+        }
+        this.sfxBus = this.ctx.createGain();
+        this.musicBus = this.ctx.createGain();
+        this.musicBus.gain.value = MUSIC_VOLUME;
+        this.sfxBus.connect(this.ctx.destination);
+        this.musicBus.connect(this.ctx.destination);
+        for (const file of new Set(Object.values(FILES)))
+            void this.load(file);
+        if (this.wantMusic)
+            void this.startMusic();
+    }
+    async load(file) {
+        const have = this.buffers.get(file);
+        if (have || !this.ctx)
+            return have ?? null;
+        try {
+            const buf = await this.ctx.decodeAudioData(await assetBytes(`asset/snd/${file}.wav`));
+            this.buffers.set(file, buf);
+            return buf;
+        }
+        catch {
+            return null;
+        } // 소리가 없어도 게임은 된다
+    }
+    play(name, rate = 1, gain = 1) {
+        const buf = this.buffers.get(FILES[name]);
+        if (!this.sfx || !this.ctx || !this.sfxBus || !buf)
+            return;
+        if (this.ctx.state !== 'running')
+            void this.ctx.resume();
+        const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        g.gain.value = gain;
+        src.connect(g).connect(this.sfxBus);
+        src.start();
+    }
+    setMusic(on) {
+        this.wantMusic = on;
+        if (on)
+            void this.startMusic();
+        else {
+            this.musicSrc?.stop();
+            this.musicSrc = null;
         }
     }
-    async _generateSounds() {
+    async startMusic() {
+        const buf = await this.load(MUSIC);
+        // 읽는 동안 껐거나 이미 켜졌으면 그만둔다.
+        if (!buf || !this.ctx || !this.musicBus || !this.wantMusic || this.musicSrc)
+            return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(this.musicBus);
+        src.start();
+        this.musicSrc = src;
+    }
+    /** 화면이 가려지면 멈추고, 돌아오면 잇는다. */
+    setVisible(on) {
         if (!this.ctx)
             return;
-        this.buffers.set('card_place', this._makeCardPlace());
-        this.buffers.set('card_flip', this._makeCardFlip());
-        this.buffers.set('win', this._makeWin());
-        this.buffers.set('lose', this._makeLose());
-        this.buffers.set('invalid', this._makeInvalid());
-    }
-    _makeCardPlace() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.08;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 40);
-            data[i] = (Math.random() * 2 - 1) * 0.3 * decay
-                + Math.sin(2 * Math.PI * 200 * t) * 0.4 * decay;
-        }
-        return buf;
-    }
-    _makeCardFlip() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.06;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 60);
-            const freq = 800 + t * 2000;
-            data[i] = Math.sin(2 * Math.PI * freq * t) * 0.2 * decay
-                + (Math.random() * 2 - 1) * 0.1 * decay;
-        }
-        return buf;
-    }
-    _makeWin() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 1.2;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        const notes = [
-            { freq: 261.6, start: 0.0, end: 0.25 },
-            { freq: 329.6, start: 0.2, end: 0.45 },
-            { freq: 392.0, start: 0.4, end: 0.65 },
-            { freq: 523.3, start: 0.6, end: 1.2 },
-        ];
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            let sample = 0;
-            for (const note of notes) {
-                if (t >= note.start && t < note.end) {
-                    const localT = t - note.start;
-                    const env = Math.min(localT * 20, 1) * Math.exp(-localT * 3);
-                    sample += Math.sin(2 * Math.PI * note.freq * t) * env * 0.3;
-                    sample += Math.sin(2 * Math.PI * note.freq * 2 * t) * env * 0.1;
-                }
-            }
-            data[i] = sample;
-        }
-        return buf;
-    }
-    _makeLose() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.8;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        const notes = [
-            { freq: 392.0, start: 0.0, end: 0.3 },
-            { freq: 329.6, start: 0.2, end: 0.5 },
-            { freq: 261.6, start: 0.4, end: 0.8 },
-        ];
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            let sample = 0;
-            for (const note of notes) {
-                if (t >= note.start && t < note.end) {
-                    const localT = t - note.start;
-                    const env = Math.min(localT * 15, 1) * Math.exp(-localT * 4);
-                    sample += Math.sin(2 * Math.PI * note.freq * t) * env * 0.25;
-                }
-            }
-            data[i] = sample;
-        }
-        return buf;
-    }
-    _makeInvalid() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.1;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 30);
-            data[i] = Math.sin(2 * Math.PI * 120 * t) * 0.3 * decay;
-        }
-        return buf;
+        void (on ? this.ctx.resume() : this.ctx.suspend());
     }
 }
 //# sourceMappingURL=sound.js.map

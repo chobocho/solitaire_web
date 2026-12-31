@@ -1,5 +1,16 @@
 <!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>history</title></head><body>
 <h1>작업 이력</h1>
+<h2>2026-12-31 — 2.0.0: 새 디자인, 배경·카드 고르기, 손맛, 말풍선</h2>
+<ul>
+<li><b>요청:</b> gamemaker의 그림·소리·스킬로 솔리테어를 개선. 고스톱의 손맛, 원카드의 말풍선 UI, 배경·카드 앞뒷면 고르기, 화면 전체 디자인, release/index.html 이 나오는 build.sh.</li>
+<li><b>꾸미기:</b> 설정 → 화면 꾸미기에서 배경 11가지, 앞면 3가지, 뒷면 6가지를 고르고 바로 반영·저장(localStorage solitaire.settings). 좁은 화면은 "큰 숫자"로 시작.</li>
+<li><b>손맛:</b> 카드의 앞뒤 자리를 견줘 비행을 만드는 flights.ts 하나로 이동·뽑기·되돌리기·나눠 주기를 처리. 세기 셋(내려놓기, 파운데이션, 한 무늬 완성). 자동완성은 한 장씩.</li>
+<li><b>화면:</b> index.html·css·renderer·main 을 다시 짬. 세로는 아래 단추, 가로는 위 한 줄. 창과 도움말은 지희·보희의 말풍선. 규칙, 시드, 저장 형식은 그대로.</li>
+<li><b>빌드:</b> 뿌리의 build.sh → release/index.html(8.75MB). 예전 위치 solitaire/release/ 에서 옮김. 도구의 판 고정, 정규식으로 코드를 고치던 build-inline.cjs 를 tools/pack-release.cjs 로 바꾸고 빠진 에셋이 있으면 실패하게 함.</li>
+<li><b>고친 버그:</b> 스톡 빠른 연타에서 두 번에 한 번이 더블탭으로 먹힘 / 포기한 판이 Space 나 창 닫기로 되살아남 / 끝난 판의 창이 새 판 위에 뜸 / 긴 줄이 화면 아래로 넘침 / 도움말이 열린 채 글쇠로 카드가 움직임 / 가만히 있어도 매 프레임 그림.</li>
+<li><b>확인:</b> 단위 시험 43개. 브라우저 시험(tests/e2e/run.cjs): 솔버의 풀이를 마우스로 끝까지 두어 승리, 전화기 연타·끌기·이어하기, 쉬는 동안 0프레임, 꾸미기 저장, 포기, 자동완성. 화면 11가지 크기를 찍어 확인.</li>
+<li><b>확인하지 못한 것:</b> 소리를 귀로 듣기, 진짜 전화기의 진동과 손맛, build.bat 의 Windows 실행. 배경 원화의 오른쪽 아래 별 표시는 그대로 둠.</li>
+</ul>
 <h2>2026-11-22 — 모바일에서 자동완성 버튼 표시</h2>
 <ul>
 <li>style.css: 600px 이하에서 .btn-autocomplete를 숨기던 규칙 제거</li>

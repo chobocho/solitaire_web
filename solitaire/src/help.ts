@@ -1,0 +1,106 @@
+/**
+ * help.ts - 도움말의 글 (DOM 을 모르는 자료). 처음 하는 지희가 묻고, 아는 보희가 답한다.
+ *
+ * 한 쪽은 다섯 마디까지, 한마디는 네 문장까지, 한 문장은 44자까지다. 예시의 ○/✕ 는
+ * tests/help.test.mjs 가 진짜 규칙 함수로 확인하므로, 규칙과 다르게 적으면 시험이 실패한다.
+ */
+export type Face = `jihee_${'ask' | 'pad' | 'wow' | 'good'}` | `bohee_${'tip' | 'book' | 'happy' | 'think'}`;
+export const isJihee = (f: Face): boolean => f.startsWith('jihee');
+
+/** 카드 이름은 무늬(s h d c)와 숫자(a 2…10 j q k). on 이 null 이면 빈 자리. */
+export interface Example { place: 'tableau' | 'foundation'; on: string | null; put: string; ok: boolean; why: string }
+export type Block =
+  | { kind: 'say'; face: Face; text: string }
+  | { kind: 'examples'; items: Example[] }
+  | { kind: 'table'; rows: Array<[string, string]> };
+export interface HelpPage { title: string; blocks: Block[] }
+
+const say = (face: Face, text: string): Block => ({ kind: 'say', face, text });
+const table = (...rows: Array<[string, string]>): Block => ({ kind: 'table', rows });
+const examples = (...items: Example[]): Block => ({ kind: 'examples', items });
+
+export const HELP: HelpPage[] = [
+  { title: '무엇을 하는 놀이일까', blocks: [
+    say('jihee_ask', '카드가 잔뜩 깔려 있네. 어떻게 하면 이기는 거야?'),
+    say('bohee_tip', '오른쪽 위의 네 칸에 카드 52장을 모두 올리면 이겨. 한 칸에는 같은 무늬만 올려. A부터 K까지 차례대로 쌓으면 돼.'),
+    examples(
+      { place: 'foundation', on: null, put: 'ha', ok: true, why: '빈 칸은 A부터' },
+      { place: 'foundation', on: 'ha', put: 'h2', ok: true, why: 'A 다음은 2' },
+      { place: 'foundation', on: 'ha', put: 'd2', ok: false, why: '무늬가 다름' },
+    ),
+    say('jihee_good', '아래쪽 카드를 옮기면서 A부터 찾으면 되겠다!'),
+  ] },
+  { title: '아래 일곱 줄에 놓기', blocks: [
+    say('jihee_ask', '아래쪽 줄에는 아무 카드나 놓아도 돼?'),
+    say('bohee_book', '색이 다르고 숫자가 하나 작은 카드만 놓을 수 있어. 빨강과 검정이 번갈아 나오면 맞아.'),
+    examples(
+      { place: 'tableau', on: 's8', put: 'h7', ok: true, why: '검정 8에 빨강 7' },
+      { place: 'tableau', on: 's8', put: 'c7', ok: false, why: '색이 같음' },
+      { place: 'tableau', on: 's8', put: 'h6', ok: false, why: '7을 건너뜀' },
+    ),
+    say('bohee_tip', '차례대로 이어진 카드는 여러 장을 한꺼번에 옮길 수 있어. 옮기고 싶은 맨 위 카드를 잡고 끌면 돼.'),
+  ] },
+  { title: '뒤집힌 카드와 빈 줄', blocks: [
+    say('jihee_ask', '뒤집힌 카드는 언제 볼 수 있어?'),
+    say('bohee_tip', '그 위에 놓인 카드를 모두 옮기면 저절로 뒤집혀. 뒤집힌 카드가 많은 줄부터 치우면 길이 잘 열려.'),
+    examples(
+      { place: 'tableau', on: null, put: 'sk', ok: true, why: '빈 줄에는 K' },
+      { place: 'tableau', on: null, put: 'hq', ok: false, why: 'K가 아님' },
+    ),
+    say('bohee_think', '한 줄을 다 비우면 그 자리에는 K만 놓을 수 있어. 옮길 K가 있는지 먼저 살펴봐.'),
+  ] },
+  { title: '카드 더미에서 뽑기', blocks: [
+    say('jihee_wow', '더 옮길 카드가 하나도 없어!'),
+    say('bohee_tip', '왼쪽 위의 카드 더미를 눌러 봐. 한 장씩 뒤집혀서 옆에 놓여. 옆에 놓인 맨 위 카드는 바로 쓸 수 있어.'),
+    say('jihee_ask', '더미를 다 넘기면 끝이야?'),
+    say('bohee_happy', '아니야. 빈자리를 한 번 더 누르면 처음부터 다시 넘길 수 있어. 몇 번이든 괜찮아.'),
+    table(['더미에 적힌 숫자', '아직 뒤집지 않은 카드의 수']),
+  ] },
+  { title: '손과 마우스로 옮기기', blocks: [
+    say('jihee_ask', '카드는 어떻게 옮겨?'),
+    say('bohee_tip', '카드를 잡고 끌어서 놓으면 돼. 놓을 수 있는 자리에 오면 테두리가 빛나.'),
+    table(
+      ['끌어서 놓기', '카드 옮기기. 맞지 않는 자리면 제자리로 돌아감'],
+      ['두 번 누르기', '그 줄의 맨 위 카드를 오른쪽 위 칸으로 올림'],
+      ['더미 누르기', '카드 한 장 뒤집기'],
+      ['위 칸에서 끌기', '올린 카드를 아래로 다시 내릴 수도 있음'],
+    ),
+  ] },
+  { title: '단추', blocks: [
+    say('jihee_ask', '잘못 옮겼어. 되돌릴 수 있어?'),
+    say('bohee_happy', '되돌리기를 누르면 한 수씩 돌아가. 처음까지 돌아갈 수도 있어.'),
+    table(
+      ['되돌리기', '방금 둔 수를 무름'],
+      ['자동완성', '위 칸에 올릴 수 있는 카드를 모두 올림'],
+      ['다시 하기', '같은 카드 배열로 처음부터'],
+      ['새 게임', '난이도를 고르고 새 판을 시작'],
+      ['톱니바퀴', '소리, 배경, 카드 모양, 포기'],
+    ),
+  ] },
+  { title: '글쇠로 하기', blocks: [
+    say('jihee_pad', '마우스 없이 글쇠로도 할 수 있어?'),
+    say('bohee_tip', '옮길 자리의 글쇠를 누르고, 놓을 자리의 글쇠를 눌러. Ctrl을 누르고 있으면 어느 글쇠인지 판에 보여.'),
+    table(
+      ['1 ~ 7', '아래 일곱 줄'], ['Q W E R', '오른쪽 위 네 칸'], ['S', '더미 뒤집기'], ['D', '뒤집어 놓은 카드'],
+      ['Enter', '고른 카드를 위 칸으로 올림'], ['Z', '되돌리기'], ['N', '새 게임'],
+      ['Space', '일시정지'], ['Esc', '고른 것 취소, 창 닫기'], ['F1', '도움말'],
+    ),
+  ] },
+  { title: '난이도와 꾸미기', blocks: [
+    say('jihee_wow', '너무 어려워. 쉬운 판은 없어?'),
+    say('bohee_tip', '새 게임을 누를 때 난이도를 골라 봐. 하, 중, 상은 모두 풀 수 있는 판만 나와.'),
+    say('bohee_think', '랜덤은 아무렇게나 섞은 판이야. 풀 수 없는 판이 나올 수도 있어.'),
+    say('jihee_good', '설정에서 배경과 카드 모양도 바꿔 봐야지!'),
+    table(['화면 꾸미기', '배경 11가지, 앞면 3가지, 뒷면 6가지'], ['큰 숫자 앞면', '전화기처럼 작은 화면에서 읽기 좋음']),
+  ] },
+  { title: '저장과 만든 것', blocks: [
+    say('jihee_ask', '하다가 창을 닫으면 처음부터 다시 해야 해?'),
+    say('bohee_happy', '아니야. 한 수마다 저절로 저장돼. 다시 열고 이어하기를 누르면 그대로 이어져.'),
+    table(
+      ['저장하는 곳', '지금 쓰는 기기의 브라우저에만 저장합니다. 어디로도 보내지 않습니다.'],
+      ['그림', '배경과 카드, 캐릭터, 이펙트 그림은 AI로 만들었습니다. 클래식 카드는 처음부터 쓰던 그림입니다.'],
+      ['소리', '효과음과 음악은 코드로 만든 소리입니다.'],
+      ['글꼴', 'Noto Sans KR (SIL Open Font License 1.1)'],
+    ),
+  ] },
+];
