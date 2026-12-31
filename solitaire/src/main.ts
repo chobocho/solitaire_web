@@ -2,6 +2,7 @@ import { SolitaireGame } from './solitaire.js';
 import { Renderer, type DragState } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
+import { guardBack, leavePage } from './leave.js';
 import { GameStorage, formatSavedAt } from './storage.js';
 import { DeckIndex } from './deck.js';
 import { CardNumber } from './card.js';
@@ -55,6 +56,11 @@ class GameController {
   private _autoCount: number = 0;
   /** 승리·포기·다시 하기의 연출이 도는 동안은 어떤 조작도 받지 않는다 */
   private _ending = false;
+  /** 나갈지 묻는 창이 떠 있는가. 그동안 끝난 연출이 할 일은 _afterExit 에 미뤄 둔다. */
+  private _exitOpen = false;
+  private _afterExit: (() => void) | null = null;
+  /** 결과 창이 떠 있으면 그것을 다시 띄우는 법 */
+  private _showingResult: (() => void) | null = null;
   /** 연출이 끝난 뒤의 일을 새 판이 시작되면 버리기 위한 번호 */
   private _round = 0;
 
@@ -122,6 +128,8 @@ class GameController {
     on('btn-auto-complete', () => this._autoComplete());
     on('btn-pause',    () => this._pause());
     on('btn-settings', () => this._openSettings());
+    on('btn-exit',   () => this._askExit());
+    on('start-exit', () => this._askExit());
     on('overlay-start-btn',    () => this._newGame());
     on('overlay-continue-btn', () => void this._continueGame());
     on('start-help',     () => this._toggleHelp());
@@ -130,6 +138,7 @@ class GameController {
   }
 
   private _bindPage(): void {
+    guardBack(() => this._goBack());
     new ResizeObserver(() => { this.renderer.resize(); this._drawNow(); }).observe(this.canvas);
     const saveNow = (): void => {
       if (this.game.state === 'play' || this.game.state === 'pause') void this.storage.save(this.game.serialize(this.elapsed));
@@ -233,6 +242,8 @@ class GameController {
   /** 판을 새로 여는 모든 길이 지나는 곳: 남은 연출, 창, 타이머를 치운다. */
   private _begin(): void {
     this._round++;
+    this._exitOpen = false;
+    this._afterExit = this._showingResult = null;
     this._ending = false;
     this._stopAuto();
     this._stopTimer();
@@ -324,7 +335,7 @@ class GameController {
     this._ending = true;
     this._forgetSave();
     this.sound.play('back');
-    this.renderer.startRestartEffect(this.game, () => this._restartSameDeal());
+    this.renderer.startRestartEffect(this.game, () => this._unlessExiting(() => this._restartSameDeal()));
     this._draw();
   }
 
@@ -366,6 +377,42 @@ class GameController {
   private _openHelp(): void {
     this._hold();
     this.ui.help(frontOf(this.settings.front), () => this._resume());
+  }
+
+  // ── 뒤로가기와 나가기 ──────────────────────────────────────────────────
+
+  /** 브라우저의 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. */
+  private _goBack(): void {
+    if (!this.ui.isOpen) this._askExit();
+    else if (this.ui.canGoBack) this.ui.escape();          // 묻는 창에서는 "계속하기"와 같다
+    else this._askExit(this._showingResult ?? undefined);  // 결과 창: 계속하면 결과로 돌아온다
+  }
+
+  /** @param back "계속하기"를 골랐을 때 돌아갈 곳. 없으면 하던 판이나 시작 화면이다. */
+  private _askExit(back?: () => void): void {
+    const playing = this._playing() && !this._ending;
+    if (playing) {
+      this._hold();
+      void this.storage.save(this.game.serialize(this.elapsed));
+    }
+    this._exitOpen = true;
+    const stay = (): void => {
+      this._exitOpen = false;
+      const waiting = this._afterExit;
+      this._afterExit = null;
+      if (this._ending || waiting) { this.ui.close(); waiting?.(); }
+      else if (back) back();
+      else this._resume();
+    };
+    this.ui.ask('bohee_think', playing ? '게임을 닫을까요? 하던 판은 저장해 두었어요.' : '게임을 닫을까요?', [
+      { label: '계속하기', kind: 'go', run: stay },
+      { label: '닫기', kind: 'stop', run: () => leavePage(() => { stay(); this.ui.toast('뒤로가기를 한 번 더 누르면 닫힙니다.', 'bohee_tip', 3000); }) },
+    ], stay);
+  }
+
+  /** 연출이 끝난 뒤의 일. 나갈지 묻는 중이면 답을 들은 다음에 한다: 묻는 창이 저절로 바뀌지 않는다. */
+  private _unlessExiting(run: () => void): void {
+    if (this._exitOpen) this._afterExit = run; else run();
   }
 
   // ── 한 수 ───────────────────────────────────────────────────────────────
@@ -505,7 +552,7 @@ class GameController {
       const L = this.renderer.getLayout();
       if (this.settings.fx) this.ui.stamp('suits', L.W / 2, L.H * 0.55, Math.min(L.W, L.H) * 0.8, WIN_STAMP_MS);
       later(this.settings.fx ? WIN_STAMP_MS * 0.55 : 0, () => {
-        this.renderer.startWinEffect(this.game, () => later(200, () => this._showResult(true)));
+        this.renderer.startWinEffect(this.game, () => later(200, () => this._unlessExiting(() => this._showResult(true))));
         this._draw();
       });
     });
@@ -519,13 +566,15 @@ class GameController {
     this.game.giveUp();
     this._ending = true;
     this.sound.play('lose');
-    this.renderer.startFailEffect(this.game, () => this._showResult(false));
+    this.renderer.startFailEffect(this.game, () => this._unlessExiting(() => this._showResult(false)));
     this._updateUI();
   }
 
   private _showResult(won: boolean): void {
     this._ending = false;
-    this.ui.result(won, this.game.moveCount, this._formatTime(this.elapsed), () => this._newGame(), () => this._restartSameDeal());
+    this.ui.result(won, this.game.moveCount, this._formatTime(this.elapsed),
+      () => this._newGame(), () => this._restartSameDeal(), () => this._askExit(() => this._showResult(won)));
+    this._showingResult = () => this._showResult(won);
   }
 
   // ── UI 업데이트 ─────────────────────────────────────────────────────────

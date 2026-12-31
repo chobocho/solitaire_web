@@ -75,7 +75,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   #header h1 { display: none; }
 }
 /* 접은 전화기와 낮은 창 */
-@media (max-width: 380px) { #header h1 { font-size: 16px; } .stats { gap: 11px; } #header { gap: 7px; padding: 5px 8px; } .icon-btn { width: 38px; height: 38px; } #dock { gap: 7px; padding: 7px 8px; } }
+@media (max-width: 420px) { #header h1 { display: none; } }
+@media (max-width: 380px) { .stats { gap: 11px; } #header { gap: 7px; padding: 5px 8px; } .icon-btn { width: 38px; height: 38px; } #dock { gap: 7px; padding: 7px 8px; } }
 @media (max-height: 480px) and (min-aspect-ratio: 11/10) {
   #header, #dock { padding: 3px 8px; }
   #dock button { min-height: 34px; padding: 0 9px; font-size: 13px; }
@@ -84,7 +85,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 }
 @media (max-width: 760px) and (min-aspect-ratio: 11/10) {      /* 낮고 좁은 창: 낱말을 줄여 단추와 겹치지 않게 */
   .stats { gap: 11px; padding: 0 4px; } .stats dt { display: none; }
-  #dock button { padding: 0 8px; gap: 5px; } #header { gap: 8px; }
+  #dock button { padding: 0 10px; } #dock svg { display: none; } #header { gap: 8px; }
 }
 @media (min-width: 1000px) and (max-aspect-ratio: 11/10) {
   #header { padding: 12px 20px; } #header h1 { font-size: 30px; } .stats { gap: 40px; } .stats dt { font-size: 17px; } .stats dd { font-size: 24px; }
@@ -100,10 +101,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 /* ─── 판 위에 잠깐 뜨는 것 ─── */
 #stamp { position: absolute; pointer-events: none; transform: translate(-50%, -50%); }
-#toast { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 12px; pointer-events: none; width: max-content; max-width: calc(100% - 20px); }
+#toast { position: fixed; z-index: 20; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 12px; pointer-events: none; width: max-content; max-width: calc(100% - 20px); }
 #toast img { height: 72px; }
 #toast p { position: relative; color: var(--ink); background: #fff; border: 2px solid var(--edge); border-radius: 14px; padding: 9px 14px; font-size: 15px; margin-bottom: 12px; }
 #toast p::before { content: ''; position: absolute; left: -8px; bottom: 12px; width: 12px; height: 12px; background: #fff; border: solid var(--edge); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+
+@media (min-aspect-ratio: 11/10) { #toast { bottom: 12px; } }
 
 /* ─── 창 ─── */
 .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(6, 8, 16, .5); padding: 10px; }
@@ -124,6 +127,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .paper .levels button[aria-pressed=true] { background: var(--edge); border-color: var(--edge); color: #fff; }
 
 /* 시작 화면 */
+#app:has(~ #start-overlay:not(.hidden)) #btn-exit { visibility: hidden; }      /* 시작 화면의 것과 이중으로 비치지 않게 */
+.corner { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); background: var(--glass); }
 #start-overlay { background: rgba(6, 8, 16, .28); }
 .start-card { width: min(400px, 100%); display: grid; gap: 12px; padding: 24px 22px; border-radius: 24px; background: var(--glass); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
 .start-card .btn { width: 100%; }
@@ -222,9 +227,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 @media (max-width: 460px) { .choices.backs { grid-template-columns: repeat(3, 1fr); } .backs .pic { max-width: 58px; } }
 
 /* 결과 */
-.result { text-align: center; padding: 20px 18px 8px; display: grid; gap: 8px; justify-items: center; }
+.result { position: relative; text-align: center; padding: 20px 18px 8px; display: grid; gap: 8px; justify-items: center; }
 .result img { height: 150px; }
 .result h2 { font-size: 28px; }
+.result .icon-btn { position: absolute; top: 10px; right: 10px; } .result .icon-btn svg { width: 22px; height: 22px; }
 .result dl { display: flex; gap: 26px; }
 .result dt { font-size: 14px; color: #5b5e78; } .result dd { font-size: 24px; font-weight: 700; }
 @media (max-height: 480px) { .result { padding: 8px 14px 4px; gap: 3px; } .result img { height: 84px; } .result h2 { font-size: 22px; } .result dd { font-size: 19px; } }
