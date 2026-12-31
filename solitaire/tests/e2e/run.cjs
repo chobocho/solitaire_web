@@ -18,13 +18,14 @@ const SHOTS = process.argv[2];
     page.on('pageerror', e => errors.push(String(e)));
     page.on('request', r => { if (/^(https?|file):/.test(r.url()) && r.url() !== URL_) errors.push('바깥 요청 ' + r.url()); });
     // 그린 횟수를 센다
-    await page.addInitScript(() => { const raf = requestAnimationFrame; window.__frames = 0; window.requestAnimationFrame = f => raf(t => { window.__frames++; f(t); }); });
+    await page.addInitScript(() => { const raf = requestAnimationFrame; window.__frames = 0; window.__still = () => new Promise(ok => { const n = window.__frames; raf(() => raf(() => raf(() => ok(n === window.__frames)))); }); window.requestAnimationFrame = f => raf(t => { window.__frames++; f(t); }); });
     await page.goto(URL_);
     await page.waitForFunction(() => document.querySelector('#bg').style.backgroundImage);
     const g = { page, ctx, errors, shadow: new SolitaireGame() };
     g.moves = async () => Number(await page.textContent('#moves-value'));
-    g.settle = async () => {                                // 그리기가 멎을 때까지
-      for (let i = 0, prev = -1; i < 150; i++) { const n = await page.evaluate(() => window.__frames); if (n === prev) return; prev = n; await page.waitForTimeout(34); }
+    // 그리기가 멎을 때까지. 시간으로 재면 컴퓨터가 바쁠 때 한 프레임이 늦은 것을 멎은 것으로 잘못 본다: 화면이 세 번 갱신되는 동안 그리지 않아야 멎은 것이다.
+    g.settle = async () => {
+      for (let i = 0; i < 150; i++) if (await page.evaluate(() => window.__still())) return;
       throw new Error('그리기가 멎지 않는다');
     };
     g.adopt = async () => { g.shadow.deal(Number((await page.textContent('#game-info')).match(/#(\d+)/)[1])); await g.settle(); };
@@ -71,8 +72,8 @@ const SHOTS = process.argv[2];
       if (SHOTS && !shot && i >= r.moves.length / 2) { shot = true; await page.screenshot({ path: path.join(SHOTS, 'play.png') }); }
     }
     assert.equal(shadow.state, 'win');
-    await page.waitForTimeout(700); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win1.png') });
-    await page.waitForTimeout(1300); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win2.png') });
+    await page.waitForTimeout(1900); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win1.png') });
+    await page.waitForTimeout(1500); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win2.png') });
     await page.waitForSelector('.result', { timeout: 20000 });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win3.png') });
     assert.match(await page.textContent('.result'), /모두 올렸어요/);
@@ -121,7 +122,11 @@ const SHOTS = process.argv[2];
     await page.waitForTimeout(900); await page.reload();
     await page.waitForSelector('#overlay-continue-btn:visible'); await page.tap('#overlay-continue-btn'); await page.waitForTimeout(300);
     assert.equal(await g.moves(), before, '이어하기'); assert.match(await page.textContent('#game-info'), new RegExp(`#${shadow.seed} `));
-    await done(g, '전화기: 연타, 끌기, 쉬는 동안 0프레임, 이어하기');
+    // 포기의 연출을 손가락으로 건너뛴다. 그 누름이 결과 창의 단추를 누르지 않는다
+    await page.tap('#btn-settings'); await page.tap('text=이 판 포기'); await page.tap('.btn.stop'); await page.waitForTimeout(500);
+    const mid = page.viewportSize(); await touch('touchStart', mid.width / 2, mid.height / 2); await touch('touchEnd');
+    assert.equal(await page.isVisible('.result'), true, '눌러서 건너뛰기'); await page.waitForTimeout(400); assert.equal(await page.isVisible('.result'), true);
+    await done(g, '전화기: 연타, 끌기, 쉬는 동안 0프레임, 이어하기, 건너뛰기');
   }
 
   // ── 3. 꾸미기가 바로 바뀌고 남는다. 포기한 판은 되살아나지 않는다 ───────
@@ -151,9 +156,11 @@ const SHOTS = process.argv[2];
     await page.waitForTimeout(300); await page.keyboard.press('z'); assert.equal(await page.isDisabled('#btn-undo'), true);
     // 포기: 연출 도중에 글쇠를 눌러도 되살아나지 않고, 다시 열면 이어하기가 없다
     await page.click('#btn-settings'); await page.click('text=이 판 포기'); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'giveup.png') });
-    await page.click('.btn.stop'); await page.waitForTimeout(300);
-    for (const k of [' ', 's', 'n', 'z']) await page.keyboard.press(k);
-    await page.waitForSelector('.result', { timeout: 15000 });
+    await page.click('.btn.stop'); await page.waitForTimeout(900);
+    // 글쇠를 누르면 건너뛰어 바로 결과다. 이어지는 글쇠는 결과 창에 막힌다
+    await page.keyboard.press(' '); assert.equal(await page.isVisible('.result'), true, '건너뛰기');
+    for (const k of ['s', 'n', 'z']) await page.keyboard.press(k);
+    assert.equal(await page.isVisible('.result'), true);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'lose.png') });
     await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
     assert.equal(await page.isVisible('#overlay-continue-btn'), false);

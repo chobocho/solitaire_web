@@ -1,9 +1,13 @@
 import { DeckIndex, TOTAL_DECKS } from './deck.js';
 import { CardArt } from './cardart.js';
+import { Burn, Fountain, Sweep } from './endings.js';
+import { drawSuit } from './suits.js';
 import { calcLayout, columnYs } from './layout.js';
 import { Flights, cardKey, poseOf } from './flights.js';
 import { BOUNCE_MS, FxClock, freezeMs, markMs, markScale, shakeAmp, shakeMs, sparkCount, squash, squashAmp, } from './feel.js';
 const SPARK_COLORS = ['#ffffff', '#ffe9a8', '#ffd76a'];
+/** 한 프레임에 이펙트를 진행시키는 최대 시간 (초) */
+const MAX_FRAME_DT = 1;
 const isTableau = (d) => d >= DeckIndex.Tab1 && d <= DeckIndex.Tab7;
 const isFoundation = (d) => d >= DeckIndex.Found1 && d <= DeckIndex.Found4;
 // ─── Renderer ─────────────────────────────────────────────────────────────
@@ -11,12 +15,14 @@ export class Renderer {
     constructor(canvas) {
         this.canvas = canvas;
         this.art = new CardArt();
-        this._winAnimCards = [];
-        this._failAnimCards = [];
-        this._animActive = false;
-        /** 현재 이펙트로 날아가는 중인 덱들 — 보드에는 그리지 않아 이중 표시 방지 */
-        this._animDecks = new Set();
-        /** 프레임레이트 독립 애니메이션용 이전 프레임 타임스탬프(ms) */
+        /** 끝의 연출(이김, 포기, 다시 하기) */
+        this._ending = null;
+        /** 연출을 시작한 뒤로 흐른 초와, 다음에 낼 소리의 번호 */
+        this._endingTime = 0;
+        this._endingBeat = 0;
+        /** 연출이 맡은 카드는 새 판까지 판에 그리지 않는다: 타 버린 카드가 결과 창 뒤에서 되살아나 보이지 않게. */
+        this._gone = 'none';
+        /** 끝의 연출이 쓰는 직전 프레임의 시각(ms). 0 이면 다음 프레임에서 기준만 잡는다. */
         this._lastFrameTime = 0;
         this.clock = new FxClock();
         this.flights = new Flights();
@@ -31,7 +37,8 @@ export class Renderer {
         this.accent = '#e6c46a';
         /** 카드가 판에 닿은 순간 (소리와 진동은 부르는 쪽이 낸다) */
         this.onLand = () => { };
-        this._restartOnComplete = null;
+        /** 끝의 연출에서 소리를 낼 순간. n 은 같은 것의 몇 번째인지 */
+        this.onBeat = () => { };
         this.ctx = canvas.getContext('2d');
         this.layout = calcLayout(canvas.clientWidth, canvas.clientHeight);
     }
@@ -150,16 +157,18 @@ export class Renderer {
     }
     /** 새 판을 시작할 때: 남아 있는 연출을 모두 버린다(알림도 부르지 않는다). */
     resetEffects() {
+        this.cutEnding();
+        this._gone = 'none';
+    }
+    /** 도는 연출을 버린다. 연출이 맡은 카드는 다 날아간(탄) 것으로 친다. */
+    cutEnding() {
         this.flights.clear();
         this.bounces.clear();
         this.marks = [];
         this.sparks = [];
         this._idleCallbacks = [];
-        this._winAnimCards = [];
-        this._failAnimCards = [];
-        this._restartOnComplete = null;
+        this._ending = null;
         this._effectDone = null;
-        this._endAnim();
     }
     /** 닿은 순간의 손맛: 눌림, 자국, 불티, 멈칫, 흔들림. */
     impact(f, stop = true) {
@@ -202,22 +211,14 @@ export class Renderer {
             this._drawDragCards(drag);
         if (kbState.ctrlHeld)
             this._drawKeyOverlay(game);
-        // 애니메이션 (프레임레이트 독립: 실제 경과 시간 dt 사용)
-        if (this._animActive) {
-            let dt = this._lastFrameTime ? (real - this._lastFrameTime) / 1000 : 1 / 60;
+        // 끝의 연출은 실제로 흐른 시간만큼 진행한다: 화면 갱신이 느려도 슬로모션이 되지 않는다.
+        // 탭이 가려졌다 돌아온 것처럼 간격이 아주 길면 한 번에 MAX_FRAME_DT 까지만.
+        if (this._ending) {
+            const dt = this._lastFrameTime > 0 ? Math.min((real - this._lastFrameTime) / 1000, MAX_FRAME_DT) : 1 / 60;
             this._lastFrameTime = real;
-            // 탭 비활성화 등으로 프레임이 크게 벌어지면 클램프 (물리 폭주 방지)
-            if (dt > 0.05)
-                dt = 0.05;
-            if (this._winAnimCards.length > 0)
-                this._stepWinAnim(dt);
-            if (this._failAnimCards.length > 0)
-                this._stepFailAnim(dt);
+            this._stepEnding(dt);
         }
-        else {
-            this._lastFrameTime = 0;
-        }
-        return this._animActive || this.flights.size > 0 || this.bounces.size > 0 || this.marks.length > 0 || this.sparks.length > 0;
+        return this.isAnimating || this.bounces.size > 0 || this.marks.length > 0 || this.sparks.length > 0;
     }
     _drawBoard(game, drag, kbState, t) {
         const L = this.layout, { cardW, cardH } = L;
@@ -225,7 +226,7 @@ export class Renderer {
         const resting = (c) => !held.has(c) && !this.flights.has(c);
         // ── 스톡: 남은 장수만큼 조금 두꺼워 보인다 ─────────────────────────
         this._drawSlot(L.stockX, L.topRowY, 'turn');
-        if (!this._isDeckAnimating(DeckIndex.Stock)) {
+        if (!this._isGone(DeckIndex.Stock)) {
             const n = game.getDeck(DeckIndex.Stock).toArray().filter(resting).length;
             const depth = Math.min(3, Math.ceil(n / 8));
             for (let i = depth - 1; i >= 0; i--)
@@ -235,7 +236,7 @@ export class Renderer {
         }
         // ── 웨이스트: 맨 위 석 장 ──────────────────────────────────────────
         this._drawSlot(L.wasteX, L.topRowY, '');
-        if (!this._isDeckAnimating(DeckIndex.Waste)) {
+        if (!this._isGone(DeckIndex.Waste)) {
             const waste = game.getDeck(DeckIndex.Waste).toArray();
             for (let i = Math.max(0, waste.length - 4); i < waste.length; i++) {
                 if (resting(waste[i]))
@@ -246,7 +247,7 @@ export class Renderer {
         for (let i = 0; i < 4; i++) {
             const fi = (DeckIndex.Found1 + i);
             this._drawSlot(L.foundX[i], L.topRowY, 'cdhs'[i]);
-            if (this._isDeckAnimating(fi))
+            if (this._isGone(fi))
                 continue;
             const cards = game.getDeck(fi).toArray();
             for (let k = cards.length - 1; k >= 0; k--) {
@@ -260,7 +261,7 @@ export class Renderer {
         for (let col = 0; col < 7; col++) {
             const ti = (DeckIndex.Tab1 + col);
             this._drawSlot(L.tabX[col], L.tableauY, '');
-            if (this._isDeckAnimating(ti))
+            if (this._isGone(ti))
                 continue;
             const cards = game.getDeck(ti).toArray();
             const ys = columnYs(cards.map(c => c.isOpen), L);
@@ -281,8 +282,8 @@ export class Renderer {
         }
         return this.getCardRect(di, Math.max(0, game.getDeck(di).size() - 1), game);
     }
-    _isDeckAnimating(di) {
-        return this._animActive && this._animDecks.has(di);
+    _isGone(di) {
+        return this._gone === 'all' || (this._gone === 'found' && isFoundation(di));
     }
     _drawDragCards(drag) {
         const { ctx, layout: L } = this;
@@ -504,238 +505,82 @@ export class Renderer {
         ctx.fillText(text, W / 2, by + bh / 2);
         ctx.restore();
     }
-    // ─── 승리 이펙트 ──────────────────────────────────────────────────────
-    /** onComplete 는 마지막 카드가 사라진 뒤에 한 번 불린다. */
-    startWinEffect(game, onComplete) {
+    // ─── 끝의 연출 (endings.ts) ───────────────────────────────────────────
+    /** 판에 보이는 카드를 아래에 깔린 것부터 모은다. 더미에 가린 카드는 뺀다: 그림자가 겹겹이 쌓여 검어진다. */
+    _cardsOf(game) {
+        const out = [];
+        for (let d = 0; d < TOTAL_DECKS; d++) {
+            const cards = game.getDeck(d).toArray(), n = cards.length;
+            const from = isTableau(d) ? 0 : Math.max(0, n - (d === DeckIndex.Waste ? 4 : 1));
+            for (let i = from; i < n; i++) {
+                const { x, y } = this.getCardRect(d, i, game);
+                out.push({ card: cards[i], x, y });
+            }
+        }
+        return out;
+    }
+    _stage() {
+        const { W, H, cardW, cardH } = this.layout;
+        return { W, H, cardW, cardH, dpr: window.devicePixelRatio || 1 };
+    }
+    _startEnding(gone, make, onComplete) {
         if (!this.fx) {
             onComplete();
             return;
         }
-        this._effectDone = onComplete;
-        this._winAnimCards = [];
-        const { cardW, cardH } = this.layout;
-        for (let di = DeckIndex.Found1; di <= DeckIndex.Found4; di++) {
-            this._animDecks.add(di);
-            const deck = game.getDeck(di);
-            for (let ci = 0; ci < deck.size(); ci++) {
-                const rect = this.getCardRect(di, ci, game);
-                const delay = Math.random() * 0.8;
-                this._winAnimCards.push({
-                    card: deck.get(ci),
-                    x: rect.x, y: rect.y,
-                    vx: (Math.random() - 0.5) * 10,
-                    vy: -(Math.random() * 12 + 4),
-                    angle: 0,
-                    vAngle: (Math.random() - 0.5) * 0.25,
-                    alpha: 1,
-                    delay, elapsed: 0,
-                    w: cardW, h: cardH,
-                });
-            }
-        }
-        this._animActive = true;
-    }
-    _stepWinAnim(dt) {
-        const { ctx } = this;
-        const H = this.canvas.clientHeight;
-        const G = 0.4;
-        const k = dt * 60; // 60fps 기준 물리 스텝 스케일
-        for (const c of this._winAnimCards) {
-            c.elapsed += dt;
-            if (c.elapsed < c.delay) {
-                this._drawCard(c.card, c.x, c.y, true);
-                continue;
-            }
-            c.vy += G * k;
-            c.x += c.vx * k;
-            c.y += c.vy * k;
-            c.angle += c.vAngle * k;
-            if (c.y > H + 50) {
-                c.alpha = 0;
-                continue;
-            }
-            if (c.y > H * 0.7)
-                c.alpha = Math.max(0, 1 - (c.y - H * 0.7) / (H * 0.3));
-            ctx.save();
-            ctx.globalAlpha = c.alpha;
-            ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
-            ctx.rotate(c.angle);
-            this._drawCard(c.card, -c.w / 2, -c.h / 2, true);
-            ctx.restore();
-        }
-        if (this._winAnimCards.every(c => c.alpha <= 0)) {
-            this._winAnimCards = [];
-            if (this._failAnimCards.length === 0)
-                this._endAnim();
-        }
-    }
-    // ─── 패배 이펙트 (바람에 흩날리며 불타기) ────────────────────────────────
-    startFailEffect(game, onComplete) {
-        if (!this.fx) {
-            onComplete();
-            return;
-        }
-        this._effectDone = onComplete;
-        this._failAnimCards = [];
-        const { cardW, cardH } = this.layout;
-        for (let di = DeckIndex.Tab1; di <= DeckIndex.Tab7; di++) {
-            this._animDecks.add(di);
-            const deck = game.getDeck(di);
-            for (let ci = 0; ci < deck.size(); ci++) {
-                const rect = this.getCardRect(di, ci, game);
-                this._failAnimCards.push({
-                    card: deck.get(ci),
-                    x: rect.x, y: rect.y,
-                    vx: (Math.random() - 0.3) * 6 + 2,
-                    vy: (Math.random() - 0.5) * 4,
-                    angle: 0,
-                    vAngle: (Math.random() - 0.5) * 0.15,
-                    alpha: 1,
-                    delay: Math.random() * 1.5,
-                    elapsed: 0,
-                    w: cardW, h: cardH,
-                    scaleY: 1,
-                    firePhase: Math.random() * Math.PI * 2,
-                });
-            }
-        }
-        this._animActive = true;
-    }
-    _stepFailAnim(dt) {
-        const { ctx } = this;
-        const W = this.canvas.clientWidth;
-        const H = this.canvas.clientHeight;
-        const k = dt * 60; // 60fps 기준 물리 스텝 스케일
-        for (const c of this._failAnimCards) {
-            c.elapsed += dt;
-            if (c.elapsed < c.delay) {
-                this._drawCard(c.card, c.x, c.y, c.card.isOpen);
-                continue;
-            }
-            c.vx *= Math.pow(0.99, k);
-            c.vy += 0.15 * k;
-            c.x += c.vx * k;
-            c.y += c.vy * k;
-            c.angle += c.vAngle * k;
-            c.firePhase += 0.1 * k;
-            if (c.x > W + 100 || c.x < -100 || c.y > H + 100) {
-                c.alpha = 0;
-                continue;
-            }
-            c.alpha = Math.max(0, c.alpha - 0.008 * k);
-            ctx.save();
-            ctx.globalAlpha = c.alpha;
-            ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
-            ctx.rotate(c.angle);
-            const wobble = Math.sin(c.firePhase) * 2;
-            this._drawCard(c.card, -c.w / 2 + wobble, -c.h / 2, c.card.isOpen);
-            if (c.alpha > 0.3) {
-                this._drawFire(0, -c.h / 2, c.w, c.firePhase);
-            }
-            ctx.restore();
-        }
-        if (this._failAnimCards.every(c => c.alpha <= 0)) {
-            this._failAnimCards = [];
-            if (this._winAnimCards.length === 0)
-                this._endAnim();
-            if (this._restartOnComplete) {
-                const cb = this._restartOnComplete;
-                this._restartOnComplete = null;
-                cb();
-            }
-        }
-    }
-    /** 이펙트 종료: 상태·애니메이션 덱 목록 초기화 */
-    _endAnim() {
-        this._animActive = false;
-        this._animDecks.clear();
+        this._ending = make();
+        this._gone = gone;
+        this._endingTime = 0;
+        this._endingBeat = 0;
         this._lastFrameTime = 0;
-        const done = this._effectDone;
-        this._effectDone = null;
-        done?.();
+        this._effectDone = onComplete;
     }
-    _drawFire(cx, cy, w, _phase) {
-        const { ctx } = this;
-        const fireColors = ['#ff6f00', '#ff8f00', '#ffca28', '#fff176'];
-        const count = 5;
-        for (let i = 0; i < count; i++) {
-            const px = cx + (Math.random() - 0.5) * w;
-            const py = cy - Math.random() * 15;
-            const r = Math.random() * 4 + 2;
-            const col = fireColors[Math.floor(Math.random() * fireColors.length)];
-            ctx.beginPath();
-            ctx.arc(px, py, r, 0, Math.PI * 2);
-            ctx.fillStyle = col;
-            ctx.fill();
-        }
+    /** 이겼을 때. onComplete 는 결과를 보여도 되는 때에 한 번 불린다. */
+    startWinEffect(game, onComplete) {
+        this._startEnding('found', () => {
+            const L = this.layout, cards = [];
+            L.foundX.forEach((x, i) => {
+                for (const card of game.getDeck((DeckIndex.Found1 + i)).toArray())
+                    cards.push({ card, x, y: L.topRowY });
+            });
+            return new Fountain(cards, this._stage());
+        }, onComplete);
     }
-    // ─── 다시 하기 이펙트 (전체 카드 불타며 날아가기) ───────────────────────
-    /**
-     * 모든 덱의 카드를 강한 불꽃+바람으로 날려 보낸 뒤 onComplete 호출
-     */
-    startRestartEffect(game, onComplete) {
-        if (!this.fx) {
-            onComplete();
-            return;
-        }
-        this._failAnimCards = [];
-        const { cardW, cardH } = this.layout;
-        // 모든 덱 수집 순서: Stock → Waste → Foundation → Tableau
-        const deckOrder = [
-            DeckIndex.Stock, DeckIndex.Waste,
-            DeckIndex.Found1, DeckIndex.Found2, DeckIndex.Found3, DeckIndex.Found4,
-            DeckIndex.Tab1, DeckIndex.Tab2, DeckIndex.Tab3, DeckIndex.Tab4,
-            DeckIndex.Tab5, DeckIndex.Tab6, DeckIndex.Tab7,
-        ];
-        for (const di of deckOrder) {
-            this._animDecks.add(di);
-            const deck = game.getDeck(di);
-            for (let ci = 0; ci < deck.size(); ci++) {
-                const rect = this.getCardRect(di, ci, game);
-                // 화면 중앙에서의 방향 벡터로 바깥쪽으로 날려 보냄
-                const cx = this.canvas.clientWidth / 2;
-                const cy = this.canvas.clientHeight / 2;
-                const dx = rect.x + cardW / 2 - cx;
-                const dy = rect.y + cardH / 2 - cy;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                const speed = 5 + Math.random() * 8;
-                this._failAnimCards.push({
-                    card: deck.get(ci),
-                    x: rect.x, y: rect.y,
-                    vx: (dx / dist) * speed + (Math.random() - 0.5) * 3,
-                    vy: (dy / dist) * speed - Math.random() * 4,
-                    angle: 0,
-                    vAngle: (Math.random() - 0.5) * 0.25,
-                    alpha: 1,
-                    delay: Math.random() * 0.8,
-                    elapsed: 0,
-                    w: cardW, h: cardH,
-                    scaleY: 1,
-                    firePhase: Math.random() * Math.PI * 2,
-                });
-            }
-        }
-        this._restartOnComplete = onComplete;
-        this._animActive = true;
+    /** 포기: 판 위의 모든 카드가 탄다. */
+    startFailEffect(game, onComplete) {
+        this._startEnding('all', () => new Burn(this._cardsOf(game), this._stage()), onComplete);
     }
-    get isAnimating() { return this._animActive || this.flights.size > 0; }
+    /** 불타는 연출에 쓸 그림을 미리 굽는다. */
+    prepareBurn() { if (this.fx)
+        Burn.prepare(); }
+    /** 다시 하기: 모든 카드를 스톡으로 걷는다. */
+    startSweepEffect(game, onComplete) {
+        this._startEnding('all', () => new Sweep(this._cardsOf(game), this._stage(), { x: this.layout.stockX, y: this.layout.topRowY }), onComplete);
+    }
+    /** 연출을 dt 초만큼 진행하고 그린다. */
+    _stepEnding(dt) {
+        const e = this._ending;
+        const t = this._endingTime += dt;
+        while (this._endingBeat < e.beats.length && e.beats[this._endingBeat].at <= t) {
+            const { beat, n } = e.beats[this._endingBeat++];
+            this.onBeat(beat, n);
+        }
+        if (t < e.end)
+            e.draw(this.ctx, this.art, t);
+        if (t >= e.ready && this._effectDone) {
+            const done = this._effectDone;
+            this._effectDone = null;
+            done();
+        }
+        // done() 이 새 판을 시작했으면 이 연출은 이미 버려졌다.
+        if (t >= e.end && this._ending === e)
+            this._ending = null;
+    }
+    get ending() { return this._ending; }
+    get isAnimating() { return this._ending !== null || this.flights.size > 0; }
     // ─── 유틸 ─────────────────────────────────────────────────────────────
     _roundRect(x, y, w, h, r) {
         this.ctx.roundRect(x, y, w, h, r);
     }
 }
-/** 무늬 하나를 (0, 0) 에 채운다. 글꼴의 ♠♥♦♣ 는 기기마다 크기와 색이 달라 도형으로 그린다. */
-export function drawSuit(ctx, suit, size) {
-    ctx.save();
-    ctx.scale(size / 100, size / 100);
-    ctx.fill(new Path2D(SUIT_PATHS[suit]));
-    ctx.restore();
-}
-/** 가운데가 (0, 0) 이고 한 변이 100 인 무늬의 길. index.html 의 아이콘과 같은 꼴이다. */
-export const SUIT_PATHS = {
-    h: 'M0 46C-22 24-48 6-48-18C-48-36-36-46-23-46C-12-46-4-40 0-30C4-40 12-46 23-46C36-46 48-36 48-18C48 6 22 24 0 46Z',
-    d: 'M0-50C10-30 22-14 38 0C22 14 10 30 0 50C-10 30-22 14-38 0C-22-14-10-30 0-50Z',
-    s: 'M0-50C18-26 46-10 46 14C46 28 36 36 25 36C16 36 9 32 5 26C6 36 9 44 16 50H-16C-9 44-6 36-5 26C-9 32-16 36-25 36C-36 36-46 28-46 14C-46-10-18-26 0-50Z',
-    c: 'M0-50A22 22 0 0 1 17-14A22 22 0 1 1 5 20C6 34 9 44 16 50H-16C-9 44-6 34-5 20A22 22 0 1 1-17-14A22 22 0 0 1 0-50Z',
-};
 //# sourceMappingURL=renderer.js.map
