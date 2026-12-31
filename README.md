@@ -18,6 +18,7 @@ cd solitaire
 npm test                              # 단위 시험
 node tests/e2e/run.cjs                # 배포본을 브라우저에서 끝까지 두기 (playwright 필요)
 node tests/e2e/logo.cjs               # 시작 로고: 저절로 걷히기, 눌러 넘기기, 끄기
+node tests/e2e/pause.cjs              # 멈춘 동안 판 흐리기
 node tests/e2e/back.cjs               # 브라우저의 ← 단추를 진짜로 누르기 (Xvfb, xdotool 필요)
 node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단추의 틈과 넘침을 재기
 ```
@@ -27,6 +28,8 @@ node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단�
 ## 그림과 소리
 
 `solitaire/asset/`은 [gamemaker](https://github.com/chobocho/gamemaker) 저장소에서 가져온 것입니다. 원화는 그쪽에 있으므로 여기서 고치지 말고, 그쪽에서 다시 구운 뒤 `bash solitaire/tools/sync-assets.sh`로 가져오세요.
+
+파비콘은 따로입니다. 원화는 `solitaire/scripts/icon-src.jpg`, 굽는 것은 `python solitaire/scripts/gen-icon.py`(Pillow 필요)입니다.
 
 ## 게임 규칙
 
@@ -48,14 +51,14 @@ node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단�
 | Z | 되돌리기 |
 | N | 새 게임 |
 | F1 | 도움말 |
-| Space | 일시정지/재개 |
+| Space | 일시정지/재개 (시계가 멈춘 동안에는 판이 흐려짐) |
 | Esc | 선택 취소, 창 닫기 |
 | 방향 글쇠 | 창 안의 단추 사이 이동, 도움말 쪽 넘기기 |
 | Ctrl (누르는 중) | 키 힌트 표시 |
 
 ## 기능
 
-- **시작 로고**: 켤 때 약 2초. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
+- **시작 로고**: 켤 때 약 2초. 밑에 버전이 보임. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
 - **화면 꾸미기**: 배경 2가지(고스톱의 초록 펠트, 원카드의 파란 펠트), 카드 앞면 3가지(그림, 큰 숫자, 클래식), 뒷면 6가지
 - **손맛**: 카드가 날아가 꽂히며 눌림, 불티, 멈칫, 흔들림, 진동, 소리가 함께 남. 설정에서 끌 수 있음
 - **끝의 연출**: 이기면 카드 분수 → 고리 → 폭발, 포기하면 판이 아래에서부터 타들어 감. 누르면 건너뜀
