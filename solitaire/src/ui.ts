@@ -10,7 +10,7 @@ import { HELP, isJihee, type Block, type Example, type Face } from './help.js';
 import type { Settings } from './settings.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.6.0';
+export const VERSION = '2.6.1';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */

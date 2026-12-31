@@ -19,6 +19,7 @@ npm test                              # 단위 시험
 node tests/e2e/run.cjs                # 배포본을 브라우저에서 끝까지 두기 (playwright 필요)
 node tests/e2e/logo.cjs               # 시작 로고: 저절로 걷히기, 눌러 넘기기, 끄기
 node tests/e2e/pause.cjs              # 멈춘 동안 판 흐리기
+node tests/e2e/app.cjs                # 안드로이드 앱 안에서의 뒤로 가기와 종료
 node tests/e2e/back.cjs               # 브라우저의 ← 단추를 진짜로 누르기 (Xvfb, xdotool 필요)
 node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단추의 틈과 넘침을 재기
 ```

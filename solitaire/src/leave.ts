@@ -23,6 +23,12 @@ function depthOf(state: unknown): number {
   return typeof n === 'number' ? n : -1;
 }
 
+/** 안드로이드 앱(solitaire2 저장소)이 페이지에 넣어 주는 통로(MainActivity.java). 브라우저에는 없다. 'exit' 는 앱을 닫아 달라는 말이다. */
+interface AppBridge { postMessage(message: string): void }
+const appBridge = (): AppBridge | undefined => (window as unknown as { SolitaireApp?: AppBridge }).SolitaireApp;
+/** 안드로이드 앱 안에서 도는가 */
+export const inApp = (): boolean => !!appBridge();
+
 let at = -1;
 /** 나가는 중: 지금 오는 popstate 는 사용자의 것이 아니다. */
 let leaving = false;
@@ -39,8 +45,13 @@ function fill(e: Event): void {
   } catch { /* 기록을 쓸 수 없는 창: 뒤로가기는 브라우저가 하던 대로 한다 */ }
 }
 
-/** onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다. */
+/**
+ * onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다.
+ * 앱에서는 앱이 window.solitaireBack() 을 부른다. 'done' 은 게임이 처리했으니 앱을 닫지 말라는 말이다. 기록은 쌓지 않는다.
+ */
 export function guardBack(onBack: () => void): void {
+  (window as unknown as { solitaireBack?: () => string }).solitaireBack = () => { onBack(); return 'done'; };
+  if (inApp()) return;
   // 가장 먼저 듣는다(capture). 손가락은 뗄 때 비로소 누른 것이 된다.
   for (const t of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(t, fill, true);
   at = depthOf(history.state);
@@ -52,8 +63,13 @@ export function guardBack(onBack: () => void): void {
   });
 }
 
-/** 정말 나간다. 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다. */
+/**
+ * 정말 나간다. 앱 안에서는 앱에 닫아 달라고 한다: WebView 는 window.close() 로 닫히지 않는다.
+ * 브라우저에서 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다.
+ */
 export function leavePage(stuck: () => void): void {
+  const app = appBridge();
+  if (app) { app.postMessage('exit'); return; }
   // 단추의 누름이 끝난 다음에 한다. 바로 하면 뒤따르는 click 이 칸을 다시 채운다.
   window.setTimeout(() => {
     leaving = true;
