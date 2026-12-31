@@ -24,7 +24,7 @@ export interface Front { id: string; name: string; about: string; sheet: string 
 export const FRONTS: readonly Front[] = [
   { id: 'art',     name: '그림',     about: '진짜 카드처럼',   sheet: 'asset/img/cards_art.webp' },
   { id: 'big',     name: '큰 숫자',  about: '작은 화면에 좋음', sheet: 'asset/img/cards_big.webp' },
-  { id: 'classic', name: '클래식',   about: '예전 카드 그대로', sheet: 'asset/img/cards_classic.png' },
+  { id: 'classic', name: '클래식',   about: '예전 카드 그대로', sheet: 'asset/img/cards_classic.webp' },
 ];
 
 export interface Back { id: string; name: string; sheet: string; col: number; row: number; cols: number; rows: number }
@@ -36,7 +36,7 @@ export const BACKS: readonly Back[] = [
   { id: 'green',   name: '초록과 금', col: 2, ...BACK_SHEET },
   { id: 'violet',  name: '보라 꽃',   col: 3, ...BACK_SHEET },
   { id: 'ring',    name: '보라 고리', col: 4, ...BACK_SHEET },
-  { id: 'classic', name: '클래식',    sheet: 'asset/img/cards_classic.png', col: 0, row: 4, cols: 13, rows: 5 },
+  { id: 'classic', name: '클래식',    sheet: 'asset/img/cards_classic.webp', col: 0, row: 4, cols: 13, rows: 5 },
 ];
 
 const SUIT_ROW = 'shdc';

@@ -11,7 +11,7 @@ export const BACKGROUNDS = [
 export const FRONTS = [
     { id: 'art', name: '그림', about: '진짜 카드처럼', sheet: 'asset/img/cards_art.webp' },
     { id: 'big', name: '큰 숫자', about: '작은 화면에 좋음', sheet: 'asset/img/cards_big.webp' },
-    { id: 'classic', name: '클래식', about: '예전 카드 그대로', sheet: 'asset/img/cards_classic.png' },
+    { id: 'classic', name: '클래식', about: '예전 카드 그대로', sheet: 'asset/img/cards_classic.webp' },
 ];
 const BACK_SHEET = { sheet: 'asset/img/cards_backs.webp', row: 0, cols: 5, rows: 1 };
 export const BACKS = [
@@ -20,7 +20,7 @@ export const BACKS = [
     { id: 'green', name: '초록과 금', col: 2, ...BACK_SHEET },
     { id: 'violet', name: '보라 꽃', col: 3, ...BACK_SHEET },
     { id: 'ring', name: '보라 고리', col: 4, ...BACK_SHEET },
-    { id: 'classic', name: '클래식', sheet: 'asset/img/cards_classic.png', col: 0, row: 4, cols: 13, rows: 5 },
+    { id: 'classic', name: '클래식', sheet: 'asset/img/cards_classic.webp', col: 0, row: 4, cols: 13, rows: 5 },
 ];
 const SUIT_ROW = 'shdc';
 const RANKS = ['a', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'j', 'q', 'k'];
