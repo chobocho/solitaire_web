@@ -1,6 +1,18 @@
+/**
+ * renderer.ts - 판 그리기. 배경은 캔버스 밑의 <img> 가 맡고 여기서는 카드와 연출만 그린다.
+ * 가만히 있으면 한 장도 그리지 않는다: render() 가 "더 그릴 것이 있는가"를 돌려주고, 부르는 쪽이 멈춘다.
+ */
 import { Card } from './card.js';
-import { DeckIndex, TableauDeck, FoundationDeck, StockDeck, WasteDeck } from './deck.js';
+import { DeckIndex, TOTAL_DECKS } from './deck.js';
 import { SolitaireGame } from './solitaire.js';
+import { CardArt } from './cardart.js';
+import { calcLayout, columnYs, type BoardLayout } from './layout.js';
+import { Flights, cardKey, poseOf, type Flight, type LaunchOptions, type Spots } from './flights.js';
+import {
+  BOUNCE_MS, FxClock, freezeMs, markMs, markScale, shakeAmp, shakeMs, sparkCount, squash, squashAmp, type Strength,
+} from './feel.js';
+
+export type { BoardLayout } from './layout.js';
 
 // ─── 타입 정의 ────────────────────────────────────────────────────────────
 
@@ -10,6 +22,8 @@ export interface DragState {
   cards:      Card[];
   x: number; y: number;
   offsetX: number; offsetY: number;
+  /** 지금 놓으면 받아 줄 덱 (없으면 null) */
+  target: DeckIndex | null;
 }
 
 export interface KeyboardSelectState {
@@ -22,93 +36,19 @@ export interface CardRect {
   w: number; h: number;
 }
 
-// ─── 레이아웃 ─────────────────────────────────────────────────────────────
+interface Bounce { t0: number; amp: number }
+interface Mark { x: number; y: number; t0: number; s: Strength }
+interface Spark { x: number; y: number; vx: number; vy: number; r: number; t0: number; ms: number; hue: string }
 
-export interface BoardLayout {
-  cardW: number;
-  cardH: number;
-  padX:  number;
-  padY:  number;
-  colGap: number;
-  stackGap: number;
-  stackGapClosed: number;
-  topRowY:    number;
-  tableauY:   number;
-  stockX:     number;
-  wasteX:     number;
-  foundX:     number[];
-  tabX:       number[];
-}
-
-export function calcLayout(canvasW: number, canvasH: number): BoardLayout {
-  const padX   = Math.max(6, canvasW * 0.015);
-  const padY   = Math.max(6, canvasH * 0.02);
-  const colGap = Math.max(4, canvasW * 0.008);
-
-  // 7컬럼 기준 카드 폭 계산
-  const totalColW = canvasW - padX * 2;
-  const cardW = Math.min(110, Math.max(36, Math.floor((totalColW - colGap * 6) / 7)));
-  const cardH = Math.floor(cardW * 1.4);
-
-  const stackGap       = Math.max(16, Math.floor(cardH * 0.28));
-  const stackGapClosed = Math.max(6,  Math.floor(cardH * 0.12));
-
-  // 7컬럼을 화면 중앙 정렬
-  const totalTabW = cardW * 7 + colGap * 6;
-  const startX    = Math.floor((canvasW - totalTabW) / 2);
-
-  const tabX: number[] = [];
-  for (let i = 0; i < 7; i++) tabX.push(startX + i * (cardW + colGap));
-
-  // 상단: 스톡(0), 웨이스트(1), 공백, Foundation(3~6)
-  const stockX  = tabX[0];
-  const wasteX  = tabX[1];
-  const foundX  = [tabX[3], tabX[4], tabX[5], tabX[6]];
-
-  const topRowY  = padY;
-  const tableauY = topRowY + cardH + padY + 6;
-
-  return {
-    cardW, cardH, padX, padY, colGap,
-    stackGap, stackGapClosed,
-    topRowY, tableauY,
-    stockX, wasteX, foundX, tabX,
-  };
-}
-
-// ─── 이미지 로더 ──────────────────────────────────────────────────────────
-
-export type ImageMap = Map<string, HTMLImageElement>;
-
-export async function loadImages(baseUrl: string = 'img/'): Promise<ImageMap> {
-  const figPfx = ['c', 'd', 'h', 's'];
-  const numSfx = ['a','2','3','4','5','6','7','8','9','10','j','q','k'];
-  const cardNames: string[] = [];
-  for (const f of figPfx)
-    for (const n of numSfx)
-      cardNames.push(f + n);
-
-  const extras = ['abg', 'bg', 'none'];
-  const allNames = [...cardNames, ...extras];
-
-  const map: ImageMap = new Map();
-  const promises = allNames.map(name =>
-    new Promise<void>(resolve => {
-      const img = new Image();
-      img.onload  = () => { map.set(name, img); resolve(); };
-      img.onerror = () => resolve();
-      img.src = baseUrl + name + '.png';
-    })
-  );
-  await Promise.all(promises);
-  return map;
-}
+const SPARK_COLORS = ['#ffffff', '#ffe9a8', '#ffd76a'];
+const isTableau = (d: number): boolean => d >= DeckIndex.Tab1 && d <= DeckIndex.Tab7;
+const isFoundation = (d: number): boolean => d >= DeckIndex.Found1 && d <= DeckIndex.Found4;
 
 // ─── Renderer ─────────────────────────────────────────────────────────────
 
 export class Renderer {
   private ctx:    CanvasRenderingContext2D;
-  private images: ImageMap = new Map();
+  readonly art = new CardArt();
   private layout: BoardLayout;
   private _winAnimCards:  WinAnimCard[]  = [];
   private _failAnimCards: FailAnimCard[] = [];
@@ -118,14 +58,24 @@ export class Renderer {
   /** 프레임레이트 독립 애니메이션용 이전 프레임 타임스탬프(ms) */
   private _lastFrameTime: number = 0;
 
+  private clock   = new FxClock();
+  private flights = new Flights();
+  private bounces = new Map<number, Bounce>();
+  private marks:  Mark[]  = [];
+  private sparks: Spark[] = [];
+  private glow:   HTMLCanvasElement | null = null;
+  private _idleCallbacks: Array<() => void> = [];
+  private _effectDone: (() => void) | null = null;
+
+  /** 연출을 쓸지. 끄면 카드는 바로 놓이고 소리만 난다. */
+  fx = true;
+  accent = '#e6c46a';
+  /** 카드가 판에 닿은 순간 (소리와 진동은 부르는 쪽이 낸다) */
+  onLand: (f: Flight) => void = () => {};
+
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx    = canvas.getContext('2d')!;
     this.layout = calcLayout(canvas.clientWidth, canvas.clientHeight);
-  }
-
-  async init(): Promise<void> {
-    this.images = await loadImages('img/');
-    this.resize();
   }
 
   resize(): void {
@@ -134,46 +84,161 @@ export class Renderer {
     const h   = this.canvas.clientHeight;
     this.canvas.width  = Math.floor(w * dpr);
     this.canvas.height = Math.floor(h * dpr);
-    this.ctx.scale(dpr, dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.layout = calcLayout(w, h);
+    this.art.resize(this.layout.cardW, this.layout.cardH, dpr);
+    // 날던 카드의 자리는 옛 배치의 것이다: 바로 내려놓는다.
+    this._flushFlights();
   }
 
   getLayout(): BoardLayout { return this.layout; }
 
+  // ─── 자리 ─────────────────────────────────────────────────────────────
+
+  /** 태블로 줄의 카드마다 y 좌표 */
+  columnYs(deckIdx: DeckIndex, game: SolitaireGame): number[] {
+    return columnYs(game.getDeck(deckIdx).toArray().map(c => c.isOpen), this.layout);
+  }
+
+  /** 웨이스트의 cardIdx 번째 카드가 옆으로 밀린 정도. 맨 위 석 장만 벌어진다. */
+  private _wasteOffset(cardIdx: number, size: number): number {
+    return Math.max(0, cardIdx - (size - Math.min(3, size))) * this.layout.wasteGap;
+  }
+
+  /** 덱의 특정 카드 인덱스에 대한 화면 좌표 반환 */
+  getCardRect(deckIdx: DeckIndex, cardIdx: number, game: SolitaireGame): CardRect {
+    const L = this.layout, w = L.cardW, h = L.cardH;
+    if (deckIdx === DeckIndex.Stock) return { x: L.stockX, y: L.topRowY, w, h };
+    if (deckIdx === DeckIndex.Waste) {
+      return { x: L.wasteX + this._wasteOffset(cardIdx, game.getDeck(deckIdx).size()), y: L.topRowY, w, h };
+    }
+    if (isFoundation(deckIdx)) return { x: L.foundX[deckIdx - DeckIndex.Found1], y: L.topRowY, w, h };
+    return { x: L.tabX[deckIdx - DeckIndex.Tab1], y: this.columnYs(deckIdx, game)[cardIdx] ?? L.tableauY, w, h };
+  }
+
+  /** 태블로 덱의 맨 아래 Y 좌표 */
+  getDeckBottomY(deckIdx: DeckIndex, game: SolitaireGame): number {
+    const L = this.layout;
+    if (!isTableau(deckIdx)) return L.tableauY + L.cardH;
+    const ys = this.columnYs(deckIdx, game);
+    return (ys.length ? ys[ys.length - 1] : L.tableauY) + L.cardH;
+  }
+
+  /** 지금 모든 카드가 보이는 자리. 끌고 있는 카드는 손가락의 자리, 날고 있는 카드는 나는 자리다. O(52) */
+  spots(game: SolitaireGame, drag?: DragState): Spots {
+    const out: Spots = new Map(), L = this.layout;
+    for (let d = 0; d < TOTAL_DECKS; d++) {
+      const cards = game.getDeck(d as DeckIndex).toArray();
+      const ys = isTableau(d) ? columnYs(cards.map(c => c.isOpen), L) : null;
+      cards.forEach((card, i) => {
+        const x = d === DeckIndex.Stock ? L.stockX
+          : d === DeckIndex.Waste ? L.wasteX + this._wasteOffset(i, cards.length)
+          : ys ? L.tabX[d - DeckIndex.Tab1] : L.foundX[d - DeckIndex.Found1];
+        out.set(cardKey(card), { card, x, y: ys ? ys[i] : L.topRowY, open: card.isOpen, deck: d });
+      });
+    }
+    this.flights.current(out, this.clock.now(performance.now()));
+    if (drag?.isDragging) {
+      drag.cards.forEach((card, i) => {
+        const s = out.get(cardKey(card));
+        if (s) { s.x = drag.x - drag.offsetX; s.y = drag.y - drag.offsetY + i * L.stackGap; }
+      });
+    }
+    return out;
+  }
+
+  /** 나눠 주기 전: 모두 스톡 자리에 뒤집혀 있다. */
+  spotsAtStock(game: SolitaireGame): Spots {
+    const all = this.spots(game), L = this.layout;
+    for (const s of all.values()) { s.x = L.stockX; s.y = L.topRowY; s.open = false; s.deck = DeckIndex.Stock; }
+    return all;
+  }
+
+  /** before 에서 지금 판의 자리로 카드를 날린다. */
+  fly(before: Spots, game: SolitaireGame, opts: LaunchOptions): void {
+    // 새 판의 자리를 볼 때는 날고 있던 것의 자리가 아니라 앉을 자리를 본다.
+    const t = this.clock.now(performance.now()), keep = this.flights;
+    this.flights = new Flights();
+    const after = this.spots(game);
+    this.flights = keep;
+    this.flights.launch(before, after, t, opts);
+    if (!this.fx) this._flushFlights();
+  }
+
+  /** 끌던 카드를 놓지 못했을 때 제자리로 돌려보낸다. */
+  flyHome(drag: DragState, game: SolitaireGame): void {
+    this.fly(this.spots(game, drag), game, { style: 'glide' });
+  }
+
+  isFlying(card: Card): boolean { return this.flights.has(card); }
+
+  /** 나는 카드가 모두 앉은 뒤에 부른다. 이미 앉아 있으면 바로. */
+  whenLanded(cb: () => void): void {
+    if (this.flights.size === 0) cb(); else this._idleCallbacks.push(cb);
+  }
+
+  private _flushFlights(): void {
+    const done = this.flights.landed(Infinity);
+    for (const f of done) this.onLand(f);
+    this._settled();
+  }
+  private _settled(): void {
+    if (this.flights.size > 0) return;
+    for (const cb of this._idleCallbacks.splice(0)) cb();
+  }
+
+  /** 새 판을 시작할 때: 남아 있는 연출을 모두 버린다(알림도 부르지 않는다). */
+  resetEffects(): void {
+    this.flights.clear(); this.bounces.clear(); this.marks = []; this.sparks = [];
+    this._idleCallbacks = []; this._winAnimCards = []; this._failAnimCards = [];
+    this._restartOnComplete = null; this._effectDone = null;
+    this._endAnim();
+  }
+
+  /** 닿은 순간의 손맛: 눌림, 자국, 불티, 멈칫, 흔들림. */
+  impact(f: Flight, stop = true): void {
+    if (!this.fx) return;
+    const s = f.strength, L = this.layout, real = performance.now(), t = this.clock.now(real);
+    const x = f.x1 + L.cardW / 2, y = f.y1 + L.cardH / 2;
+    this.bounces.set(f.key, { t0: t, amp: squashAmp(s) });
+    this.marks.push({ x, y, t0: t, s });
+    for (let i = sparkCount(s); i > 0; i--) {
+      const a = Math.random() * Math.PI * 2, v = 70 + Math.random() * (170 + 60 * s);
+      this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, r: 1.5 + Math.random() * 2.5, t0: t, ms: 460, hue: SPARK_COLORS[i % 3] });
+    }
+    if (stop) this.clock.hitStop(freezeMs(s), real);
+    // 흔들림은 합성기에 맡긴다: 캔버스를 다시 그리지 않는다.
+    const a = shakeAmp(s), zoom = s === 2 ? ' scale(1.014)' : '';
+    this.canvas.animate(
+      [`translate(0,0)${zoom}`, `translate(${a}px,${-a * 0.6}px)${zoom}`, `translate(${-a * 0.7}px,${a * 0.5}px)`, `translate(${a * 0.35}px,${a * 0.2}px)`, 'translate(0,0)']
+        .map(transform => ({ transform })),
+      { duration: shakeMs(s), easing: 'ease-out' });
+  }
+
   // ─── 메인 렌더 ────────────────────────────────────────────────────────
 
-  render(
-    game:  SolitaireGame,
-    drag:  DragState,
-    _elapsed: number,
-    kbState: KeyboardSelectState,
-  ): void {
-    const { ctx } = this;
-    const W = this.canvas.clientWidth;
-    const H = this.canvas.clientHeight;
+  /** 한 장을 그린다. 다음 프레임이 더 필요하면 true. */
+  render(game: SolitaireGame, drag: DragState, kbState: KeyboardSelectState): boolean {
+    const { ctx } = this, L = this.layout, real = performance.now();
+    let t = this.clock.now(real);
+    for (const f of this.flights.landed(t)) this.onLand(f);
+    this._settled();
+    t = this.clock.now(real);
 
-    // 배경
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#1b5e20';
-    ctx.fillRect(0, 0, W, H);
+    // 끝난 눌림은 시간으로 지운다. 그릴 때 지우면 바로 다른 카드에 덮인 것이 남아 화면을 끝없이 다시 그린다.
+    for (const [key, b] of this.bounces) if (t - b.t0 >= BOUNCE_MS) this.bounces.delete(key);
 
-    this._drawBoard(game, drag, kbState);
-
-    // 드래그 중인 카드
-    if (drag.isDragging) {
-      this._drawDragCards(drag);
-    }
-
-    // Ctrl 키 힌트 오버레이
-    if (kbState.ctrlHeld) {
-      this._drawKeyOverlay(game);
-    }
+    ctx.clearRect(0, 0, L.W, L.H);
+    this._drawBoard(game, drag, kbState, t);
+    for (const f of this.flights.all()) this._drawFlight(f, t);
+    this._drawImpacts(t);
+    if (drag.isDragging) this._drawDragCards(drag);
+    if (kbState.ctrlHeld) this._drawKeyOverlay(game);
 
     // 애니메이션 (프레임레이트 독립: 실제 경과 시간 dt 사용)
     if (this._animActive) {
-      const now = performance.now();
-      let dt = this._lastFrameTime ? (now - this._lastFrameTime) / 1000 : 1 / 60;
-      this._lastFrameTime = now;
+      let dt = this._lastFrameTime ? (real - this._lastFrameTime) / 1000 : 1 / 60;
+      this._lastFrameTime = real;
       // 탭 비활성화 등으로 프레임이 크게 벌어지면 클램프 (물리 폭주 방지)
       if (dt > 0.05) dt = 0.05;
       if (this._winAnimCards.length > 0)  this._stepWinAnim(dt);
@@ -181,97 +246,65 @@ export class Renderer {
     } else {
       this._lastFrameTime = 0;
     }
+    return this._animActive || this.flights.size > 0 || this.bounces.size > 0 || this.marks.length > 0 || this.sparks.length > 0;
   }
 
-  private _drawBoard(game: SolitaireGame, drag: DragState, kbState: KeyboardSelectState): void {
-    const L = this.layout;
-    const { cardW, cardH } = L;
+  private _drawBoard(game: SolitaireGame, drag: DragState, kbState: KeyboardSelectState, t: number): void {
+    const L = this.layout, { cardW, cardH } = L;
+    const held = new Set(drag.isDragging ? drag.cards : []);
+    const resting = (c: Card): boolean => !held.has(c) && !this.flights.has(c);
 
-    // ── 스톡 ──────────────────────────────────────────────────────────
-    this._drawSlotBackground(L.stockX, L.topRowY, cardW, cardH, '↩');
-    const stock = game.getDeck(DeckIndex.Stock) as StockDeck;
-    if (this._isDeckAnimating(DeckIndex.Stock)) {
-      // 이펙트 중: 카드는 애니메이션으로만 표시 (슬롯 배경만 유지)
-    } else if (!stock.isEmpty()) {
-      // 뒤집힌 카드 더미 표시 (최대 3장 겹쳐 보이게)
-      const depth = Math.min(3, stock.size());
-      for (let i = depth - 1; i >= 0; i--) {
-        this._drawCardBack(L.stockX + i * 2, L.topRowY - i * 2, cardW, cardH);
-      }
-    } else {
-      // 비었으면 재시도 아이콘
-      this._drawEmptySlot(L.stockX, L.topRowY, cardW, cardH, '♻');
+    // ── 스톡: 남은 장수만큼 조금 두꺼워 보인다 ─────────────────────────
+    this._drawSlot(L.stockX, L.topRowY, 'turn');
+    if (!this._isDeckAnimating(DeckIndex.Stock)) {
+      const n = game.getDeck(DeckIndex.Stock).toArray().filter(resting).length;
+      const depth = Math.min(3, Math.ceil(n / 8));
+      for (let i = depth - 1; i >= 0; i--) this.art.draw(this.ctx, null, L.stockX - i * 1.5, L.topRowY - i * 1.5);
+      if (n > 0) this._drawCount(L.stockX + cardW / 2, L.topRowY + cardH, n);
     }
 
-    // ── 웨이스트 ──────────────────────────────────────────────────────
-    this._drawSlotBackground(L.wasteX, L.topRowY, cardW, cardH, '');
-    const waste = game.getDeck(DeckIndex.Waste) as WasteDeck;
-    if (!waste.isEmpty() && !this._isDeckAnimating(DeckIndex.Waste)) {
-      // 맨 위 3장을 살짝 겹쳐 보이게
-      const showCount = Math.min(3, waste.size());
-      for (let i = 0; i < showCount; i++) {
-        const cardIdx = waste.size() - showCount + i;
-        const offset  = i * Math.min(18, Math.floor(cardW * 0.2));
-        const card    = waste.get(cardIdx);
-        const isDragTop = drag.isDragging && drag.fromDeck === DeckIndex.Waste && i === showCount - 1;
-        if (!isDragTop) {
-          this._drawCard(card, L.wasteX + offset, L.topRowY, true);
-        }
+    // ── 웨이스트: 맨 위 석 장 ──────────────────────────────────────────
+    this._drawSlot(L.wasteX, L.topRowY, '');
+    if (!this._isDeckAnimating(DeckIndex.Waste)) {
+      const waste = game.getDeck(DeckIndex.Waste).toArray();
+      for (let i = Math.max(0, waste.length - 4); i < waste.length; i++) {
+        if (resting(waste[i])) this._drawCard(waste[i], L.wasteX + this._wasteOffset(i, waste.length), L.topRowY, true, t);
       }
     }
 
     // ── 파운데이션 ────────────────────────────────────────────────────
-    const foundLabels = ['♣', '♦', '♥', '♠'];
     for (let i = 0; i < 4; i++) {
       const fi = (DeckIndex.Found1 + i) as DeckIndex;
-      const fx = L.foundX[i];
-      this._drawSlotBackground(fx, L.topRowY, cardW, cardH, foundLabels[i]);
-      const deck = game.getDeck(fi) as FoundationDeck;
-      if (!deck.isEmpty() && !this._isDeckAnimating(fi)) {
-        this._drawCard(deck.top()!, fx, L.topRowY, true);
-      }
-      if (kbState.selectedDeck === fi) {
-        this._drawSelectHighlight(fx, L.topRowY, cardW, cardH);
+      this._drawSlot(L.foundX[i], L.topRowY, 'cdhs'[i]);
+      if (this._isDeckAnimating(fi)) continue;
+      const cards = game.getDeck(fi).toArray();
+      for (let k = cards.length - 1; k >= 0; k--) {
+        if (resting(cards[k])) { this._drawCard(cards[k], L.foundX[i], L.topRowY, true, t); break; }
       }
     }
 
     // ── 태블로 ────────────────────────────────────────────────────────
     for (let col = 0; col < 7; col++) {
       const ti = (DeckIndex.Tab1 + col) as DeckIndex;
-      const tx = L.tabX[col];
-      this._drawSlotBackground(tx, L.tableauY, cardW, cardH, '');
-
-      const deck = game.getDeck(ti) as TableauDeck;
-      // 이펙트 중인 태블로 열은 카드 생략 (애니메이션 카드와 이중 표시 방지)
-      if (!this._isDeckAnimating(ti)) {
-        let y = L.tableauY;
-        for (let ci = 0; ci < deck.size(); ci++) {
-          const card = deck.get(ci);
-          const isDragCard = drag.isDragging && drag.fromDeck === ti &&
-                             ci >= deck.size() - drag.cards.length;
-          if (!isDragCard) {
-            this._drawCard(card, tx, y, card.isOpen);
-          } else {
-            // 드래그 중인 자리는 투명하게
-            this.ctx.save();
-            this.ctx.globalAlpha = 0.25;
-            this._drawCard(card, tx, y, card.isOpen);
-            this.ctx.restore();
-          }
-          y += card.isOpen ? L.stackGap : L.stackGapClosed;
-        }
-      }
-
-      if (kbState.selectedDeck === ti) {
-        const h = Math.max(cardH, this.getDeckBottomY(ti, game) - L.tableauY);
-        this._drawSelectHighlight(tx, L.tableauY, cardW, h);
-      }
+      this._drawSlot(L.tabX[col], L.tableauY, '');
+      if (this._isDeckAnimating(ti)) continue;
+      const cards = game.getDeck(ti).toArray();
+      const ys = columnYs(cards.map(c => c.isOpen), L);
+      cards.forEach((card, i) => { if (resting(card)) this._drawCard(card, L.tabX[col], ys[i], card.isOpen, t); });
     }
 
-    // 웨이스트 선택 하이라이트
-    if (kbState.selectedDeck === DeckIndex.Waste) {
-      this._drawSelectHighlight(L.wasteX, L.topRowY, cardW, cardH);
+    // 고른 덱과, 지금 놓으면 받아 줄 덱
+    if (kbState.selectedDeck !== null) this._drawSelectHighlight(this._deckBox(kbState.selectedDeck, game));
+    if (drag.isDragging && drag.target !== null) this._drawSelectHighlight(this._deckBox(drag.target, game));
+  }
+
+  /** 덱에서 강조할 자리: 태블로는 줄 전체, 나머지는 맨 위 카드. */
+  private _deckBox(di: DeckIndex, game: SolitaireGame): CardRect {
+    const L = this.layout;
+    if (isTableau(di)) {
+      return { x: L.tabX[di - DeckIndex.Tab1], y: L.tableauY, w: L.cardW, h: this.getDeckBottomY(di, game) - L.tableauY };
     }
+    return this.getCardRect(di, Math.max(0, game.getDeck(di).size() - 1), game);
   }
 
   private _isDeckAnimating(di: DeckIndex): boolean {
@@ -279,164 +312,127 @@ export class Renderer {
   }
 
   private _drawDragCards(drag: DragState): void {
-    const L = this.layout;
-    let y = drag.y - drag.offsetY;
-    const x = drag.x - drag.offsetX;
-    for (const card of drag.cards) {
-      this._drawCard(card, x, y, true);
-      y += L.stackGap;
-    }
+    const { ctx, layout: L } = this;
+    const x = drag.x - drag.offsetX, y = drag.y - drag.offsetY;
+    // 들어 올린 느낌: 조금 크게, 밑에 넓은 그림자.
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.roundRect(x + L.cardW * 0.05, y + L.cardH * 0.07, L.cardW, L.cardH + (drag.cards.length - 1) * L.stackGap, L.cardW * 0.08);
+    ctx.fill();
+    ctx.translate(x + drag.offsetX, y + drag.offsetY);
+    ctx.scale(1.04, 1.04);
+    ctx.translate(-x - drag.offsetX, -y - drag.offsetY);
+    drag.cards.forEach((card, i) => this.art.draw(ctx, card.imageName, x, y + i * L.stackGap));
+    ctx.restore();
   }
 
   // ─── 카드 그리기 ──────────────────────────────────────────────────────
 
-  private _drawCard(card: Card, x: number, y: number, open: boolean): void {
-    const { cardW, cardH } = this.layout;
-    const imgName = open ? card.imageName : 'abg';
-    const img = this.images.get(imgName);
-    if (img) {
-      this.ctx.drawImage(img, x, y, cardW, cardH);
-    } else {
-      // 이미지 없으면 컬러 사각형으로 대체
-      this.ctx.fillStyle = open ? '#fff' : '#1565c0';
-      this._fillRoundRect(x, y, cardW, cardH, 6);
-      if (open) {
-        this.ctx.fillStyle = card.color === 'red' ? '#c62828' : '#212121';
-        this.ctx.font = `bold ${Math.floor(cardH * 0.25)}px serif`;
-        this.ctx.textAlign = 'center';
-        this.ctx.textBaseline = 'middle';
-        this.ctx.fillText(card.imageName, x + cardW / 2, y + cardH / 2);
-      }
-    }
-    // 카드 테두리
-    this.ctx.save();
-    this.ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    this.ctx.lineWidth = 1;
-    this.ctx.beginPath();
-    this._roundRect(x, y, cardW, cardH, 6);
-    this.ctx.stroke();
-    this.ctx.restore();
+  /** 놓여 있는 카드. 방금 닿았으면 눌렸다가 돌아온다. */
+  private _drawCard(card: Card, x: number, y: number, open: boolean, t = -1): void {
+    const name = open ? card.imageName : null;
+    const b = t >= 0 ? this.bounces.get(cardKey(card)) : undefined;   // 끝난 것은 render() 가 미리 지웠다
+    if (!b) { this.art.draw(this.ctx, name, x, y); return; }
+    this._drawScaled(name, x, y, 1 - squash((t - b.t0) / BOUNCE_MS, b.amp), 1);
   }
 
-  private _drawCardBack(x: number, y: number, w: number, h: number): void {
-    const img = this.images.get('abg');
-    if (img) {
-      this.ctx.drawImage(img, x, y, w, h);
-    } else {
-      this.ctx.fillStyle = '#1565c0';
-      this._fillRoundRect(x, y, w, h, 6);
-    }
-    this.ctx.save();
-    this.ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    this.ctx.lineWidth = 1;
-    this.ctx.beginPath();
-    this._roundRect(x, y, w, h, 6);
-    this.ctx.stroke();
-    this.ctx.restore();
-  }
-
-  private _drawSlotBackground(x: number, y: number, w: number, h: number, label: string): void {
-    const { ctx } = this;
+  private _drawScaled(name: string | null, x: number, y: number, k: number, turn: number): void {
+    const { ctx } = this, { cardW, cardH } = this.layout;
     ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth   = 2;
-    ctx.fillStyle   = 'rgba(0,0,0,0.2)';
-    ctx.beginPath();
-    this._roundRect(x, y, w, h, 8);
-    ctx.fill();
-    ctx.stroke();
-    if (label) {
-      ctx.fillStyle    = 'rgba(255,255,255,0.3)';
-      ctx.font         = `bold ${Math.floor(h * 0.35)}px serif`;
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + w / 2, y + h / 2);
+    ctx.translate(x + cardW / 2, y + cardH / 2);
+    ctx.scale(k * turn, k);
+    this.art.draw(ctx, name, -cardW / 2, -cardH / 2);
+    ctx.restore();
+  }
+
+  private _drawFlight(f: Flight, t: number): void {
+    const { ctx } = this, { cardW, cardH } = this.layout, p = poseOf(f, t);
+    if (p.lift > 0.02) {
+      ctx.fillStyle = `rgba(0,0,0,${0.28 * p.lift})`;
+      ctx.beginPath();
+      ctx.roundRect(p.x + cardW * 0.1 * p.lift, p.y + cardH * 0.12 * p.lift, cardW * p.turn, cardH, cardW * 0.08);
+      ctx.fill();
+    }
+    this._drawScaled(p.open ? f.card.imageName : null, p.x, p.y - cardH * 0.06 * p.lift, 1 + 0.12 * p.lift, p.turn);
+  }
+
+  /** 자국과 불티. 빛을 더해 그린다. */
+  private _drawImpacts(t: number): void {
+    if (!this.marks.length && !this.sparks.length) return;
+    const { ctx } = this, { cardW, cardH } = this.layout;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    this.marks = this.marks.filter(m => t < m.t0 + markMs(m.s));
+    for (const m of this.marks) {
+      const p = (t - m.t0) / markMs(m.s), w = cardW * markScale(m.s) * (0.7 + 0.3 * p);
+      ctx.globalAlpha = (m.s === 0 ? 0.22 : 0.45) * (1 - p);
+      ctx.drawImage(this._glowSprite(), m.x - w / 2, m.y - w / 2, w, w);
+    }
+    this.sparks = this.sparks.filter(s => t < s.t0 + s.ms);
+    for (const s of this.sparks) {
+      const e = (t - s.t0) / 1000, p = (t - s.t0) / s.ms;
+      ctx.globalAlpha = 1 - p;
+      ctx.fillStyle = s.hue;
+      ctx.beginPath();
+      // 카드 한가운데가 아니라 가장자리에서 튀어나오게, 처음 거리를 카드 반쪽만큼 준다.
+      const d = Math.hypot(s.vx, s.vy) || 1;
+      ctx.arc(s.x + s.vx * e + s.vx / d * cardW * 0.45, s.y + s.vy * e + 210 * e * e + s.vy / d * cardH * 0.45, s.r * (1 - p * 0.5), 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
 
-  private _drawEmptySlot(x: number, y: number, w: number, h: number, label: string): void {
-    const { ctx } = this;
+  private _glowSprite(): HTMLCanvasElement {
+    if (this.glow) return this.glow;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,240,190,1)'); r.addColorStop(0.35, 'rgba(255,220,130,0.55)'); r.addColorStop(1, 'rgba(255,200,90,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    return this.glow = c;
+  }
+
+  /** 빈 자리. mark: 무늬 글자(c d h s), 'turn'(다시 뒤집기), ''(없음) */
+  private _drawSlot(x: number, y: number, mark: string): void {
+    const { ctx } = this, { cardW: w, cardH: h } = this.layout;
     ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth   = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.fillStyle   = 'rgba(0,0,0,0.1)';
     ctx.beginPath();
-    this._roundRect(x, y, w, h, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (label) {
-      ctx.fillStyle    = 'rgba(255,255,255,0.45)';
-      ctx.font         = `bold ${Math.floor(h * 0.4)}px serif`;
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + w / 2, y + h / 2);
+    ctx.roundRect(x + 1, y + 1, w - 2, h - 2, w * 0.075);
+    ctx.fillStyle = 'rgba(0,0,0,0.26)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.fillStyle = ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    if (mark === 'turn') {
+      const r = w * 0.2;
+      ctx.lineWidth = Math.max(2, w * 0.05); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(0, 0, r, -0.4, Math.PI * 1.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.15, -r * 1.65); ctx.lineTo(r * 0.95, -r * 0.95); ctx.lineTo(-r * 0.05, -r * 0.35); ctx.fill();
+    } else if (mark) {
+      drawSuit(ctx, mark, w * 0.5);
     }
     ctx.restore();
   }
 
-  private _drawSelectHighlight(x: number, y: number, w: number, h: number): void {
-    const { ctx } = this;
-    const pad = 4;
+  /** 스톡에 남은 장수. 카드 아래쪽 끝에 걸친 작은 알약. */
+  private _drawCount(cx: number, bottom: number, n: number): void {
+    const { ctx } = this, px = Math.max(12, Math.min(18, this.layout.cardW * 0.17)), w = px * 2, h = px * 1.4;
     ctx.save();
-    ctx.shadowColor  = '#ffd700';
-    ctx.shadowBlur   = 16;
-    ctx.strokeStyle  = '#ffd700';
-    ctx.lineWidth    = 3;
-    ctx.beginPath();
-    this._roundRect(x - pad, y - pad, w + pad * 2, h + pad * 2, 10);
-    ctx.stroke();
-    ctx.globalAlpha  = 0.12;
-    ctx.fillStyle    = '#ffd700';
-    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, bottom - h * 0.9, w, h, h / 2);
+    ctx.fillStyle = 'rgba(12,14,22,0.86)'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${px}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(n), cx, bottom - h * 0.36);
     ctx.restore();
   }
 
-  // ─── 카드 위치 계산 ────────────────────────────────────────────────────
-
-  /** 덱의 특정 카드 인덱스에 대한 화면 좌표 반환 */
-  getCardRect(deckIdx: DeckIndex, cardIdx: number, game: SolitaireGame): CardRect {
-    const L = this.layout;
-    const { cardW, cardH } = L;
-
-    if (deckIdx === DeckIndex.Stock) {
-      return { x: L.stockX, y: L.topRowY, w: cardW, h: cardH };
-    }
-    if (deckIdx === DeckIndex.Waste) {
-      const waste = game.getDeck(DeckIndex.Waste);
-      const showCount = Math.min(3, waste.size());
-      const relIdx = cardIdx - (waste.size() - showCount);
-      const offset  = relIdx * Math.min(18, Math.floor(cardW * 0.2));
-      return { x: L.wasteX + Math.max(0, offset), y: L.topRowY, w: cardW, h: cardH };
-    }
-    if (deckIdx >= DeckIndex.Found1 && deckIdx <= DeckIndex.Found4) {
-      const col = deckIdx - DeckIndex.Found1;
-      return { x: L.foundX[col], y: L.topRowY, w: cardW, h: cardH };
-    }
-    // Tableau
-    const col  = deckIdx - DeckIndex.Tab1;
-    const deck = game.getDeck(deckIdx);
-    let y = L.tableauY;
-    for (let i = 0; i < cardIdx; i++) {
-      y += deck.get(i).isOpen ? L.stackGap : L.stackGapClosed;
-    }
-    return { x: L.tabX[col], y, w: cardW, h: cardH };
-  }
-
-  /** 태블로 덱의 맨 아래 Y 좌표 */
-  getDeckBottomY(deckIdx: DeckIndex, game: SolitaireGame): number {
-    const L = this.layout;
-    const { cardH } = L;
-    if (deckIdx < DeckIndex.Tab1 || deckIdx > DeckIndex.Tab7) return L.tableauY + cardH;
-
-    const deck = game.getDeck(deckIdx);
-    let y = L.tableauY;
-    for (let i = 0; i < deck.size() - 1; i++) {
-      y += deck.get(i).isOpen ? L.stackGap : L.stackGapClosed;
-    }
-    return y + cardH;
+  private _drawSelectHighlight(b: CardRect): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.strokeStyle = this.accent;
+    ctx.beginPath(); ctx.roundRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, b.w * 0.09);
+    ctx.globalAlpha = 0.35; ctx.lineWidth = 9; ctx.stroke();
+    ctx.globalAlpha = 1;    ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
   }
 
   // ─── Ctrl 키 오버레이 ──────────────────────────────────────────────────
@@ -530,7 +526,10 @@ export class Renderer {
 
   // ─── 승리 이펙트 ──────────────────────────────────────────────────────
 
-  startWinEffect(game: SolitaireGame): void {
+  /** onComplete 는 마지막 카드가 사라진 뒤에 한 번 불린다. */
+  startWinEffect(game: SolitaireGame, onComplete: () => void): void {
+    if (!this.fx) { onComplete(); return; }
+    this._effectDone = onComplete;
     this._winAnimCards = [];
     const { cardW, cardH } = this.layout;
 
@@ -564,7 +563,7 @@ export class Renderer {
 
     for (const c of this._winAnimCards) {
       c.elapsed += dt;
-      if (c.elapsed < c.delay) continue;
+      if (c.elapsed < c.delay) { this._drawCard(c.card, c.x, c.y, true); continue; }
 
       c.vy    += G * k;
       c.x     += c.vx * k;
@@ -590,7 +589,9 @@ export class Renderer {
 
   // ─── 패배 이펙트 (바람에 흩날리며 불타기) ────────────────────────────────
 
-  startFailEffect(game: SolitaireGame): void {
+  startFailEffect(game: SolitaireGame, onComplete: () => void): void {
+    if (!this.fx) { onComplete(); return; }
+    this._effectDone = onComplete;
     this._failAnimCards = [];
     const { cardW, cardH } = this.layout;
 
@@ -626,7 +627,7 @@ export class Renderer {
 
     for (const c of this._failAnimCards) {
       c.elapsed += dt;
-      if (c.elapsed < c.delay) continue;
+      if (c.elapsed < c.delay) { this._drawCard(c.card, c.x, c.y, c.card.isOpen); continue; }
 
       c.vx    *= Math.pow(0.99, k);
       c.vy    += 0.15 * k;
@@ -670,6 +671,9 @@ export class Renderer {
     this._animActive = false;
     this._animDecks.clear();
     this._lastFrameTime = 0;
+    const done = this._effectDone;
+    this._effectDone = null;
+    done?.();
   }
 
   private _drawFire(cx: number, cy: number, w: number, _phase: number): void {
@@ -694,6 +698,7 @@ export class Renderer {
    * 모든 덱의 카드를 강한 불꽃+바람으로 날려 보낸 뒤 onComplete 호출
    */
   startRestartEffect(game: SolitaireGame, onComplete: () => void): void {
+    if (!this.fx) { onComplete(); return; }
     this._failAnimCards = [];
     const { cardW, cardH } = this.layout;
 
@@ -740,29 +745,30 @@ export class Renderer {
 
   private _restartOnComplete: (() => void) | null = null;
 
-  get isAnimating(): boolean { return this._animActive; }
+  get isAnimating(): boolean { return this._animActive || this.flights.size > 0; }
 
   // ─── 유틸 ─────────────────────────────────────────────────────────────
 
   private _roundRect(x: number, y: number, w: number, h: number, r: number): void {
-    this.ctx.moveTo(x + r, y);
-    this.ctx.lineTo(x + w - r, y);
-    this.ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    this.ctx.lineTo(x + w, y + h - r);
-    this.ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    this.ctx.lineTo(x + r, y + h);
-    this.ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    this.ctx.lineTo(x, y + r);
-    this.ctx.quadraticCurveTo(x, y, x + r, y);
-    this.ctx.closePath();
-  }
-
-  private _fillRoundRect(x: number, y: number, w: number, h: number, r: number): void {
-    this.ctx.beginPath();
-    this._roundRect(x, y, w, h, r);
-    this.ctx.fill();
+    this.ctx.roundRect(x, y, w, h, r);
   }
 }
+
+/** 무늬 하나를 (0, 0) 에 채운다. 글꼴의 ♠♥♦♣ 는 기기마다 크기와 색이 달라 도형으로 그린다. */
+export function drawSuit(ctx: CanvasRenderingContext2D, suit: string, size: number): void {
+  ctx.save();
+  ctx.scale(size / 100, size / 100);
+  ctx.fill(new Path2D(SUIT_PATHS[suit]));
+  ctx.restore();
+}
+
+/** 가운데가 (0, 0) 이고 한 변이 100 인 무늬의 길. index.html 의 아이콘과 같은 꼴이다. */
+export const SUIT_PATHS: Record<string, string> = {
+  h: 'M0 46C-22 24-48 6-48-18C-48-36-36-46-23-46C-12-46-4-40 0-30C4-40 12-46 23-46C36-46 48-36 48-18C48 6 22 24 0 46Z',
+  d: 'M0-50C10-30 22-14 38 0C22 14 10 30 0 50C-10 30-22 14-38 0C-22-14-10-30 0-50Z',
+  s: 'M0-50C18-26 46-10 46 14C46 28 36 36 25 36C16 36 9 32 5 26C6 36 9 44 16 50H-16C-9 44-6 36-5 26C-9 32-16 36-25 36C-36 36-46 28-46 14C-46-10-18-26 0-50Z',
+  c: 'M0-50A22 22 0 0 1 17-14A22 22 0 1 1 5 20C6 34 9 44 16 50H-16C-9 44-6 34-5 20A22 22 0 1 1-17-14A22 22 0 0 1 0-50Z',
+};
 
 // ─── 애니메이션 카드 타입 ──────────────────────────────────────────────────
 

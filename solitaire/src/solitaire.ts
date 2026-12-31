@@ -27,6 +27,10 @@ const FOUNDATION_FIGURES: Figure[] = [
   Figure.Club, Figure.Diamond, Figure.Heart, Figure.Spade,
 ];
 
+const AUTO_TABLEAU: DeckIndex[] = [
+  DeckIndex.Tab1, DeckIndex.Tab2, DeckIndex.Tab3, DeckIndex.Tab4, DeckIndex.Tab5, DeckIndex.Tab6, DeckIndex.Tab7,
+];
+
 // ─── SolitaireGame ───────────────────────────────────────────────────────────
 
 export class SolitaireGame {
@@ -295,6 +299,23 @@ export class SolitaireGame {
     return moved;
   }
 
+  /** 파운데이션으로 올릴 수 있는 카드가 하나라도 있는가 (자동완성 단추를 켤지). O(8 × 4) */
+  canAutoMove(): boolean {
+    if (this._state !== 'play') return false;
+    for (const di of [DeckIndex.Waste, ...AUTO_TABLEAU]) {
+      const card = this._decks[di].top();
+      if (!card || !card.isOpen) continue;
+      for (let f = DeckIndex.Found1; f <= DeckIndex.Found4; f++) if (this._decks[f].canAccept(card)) return true;
+    }
+    return false;
+  }
+
+  /** 자동완성의 한 걸음: autoMoveAll 과 같은 순서로 한 장만 올린다. 올린 덱을 돌려주고, 없으면 null. */
+  autoMoveOne(): DeckIndex | null {
+    for (const di of [DeckIndex.Waste, ...AUTO_TABLEAU]) if (this.autoMoveToFoundation(di)) return di;
+    return null;
+  }
+
   // ── Undo ─────────────────────────────────────────────────────────────────
 
   undo(): boolean {
@@ -347,6 +368,9 @@ export class SolitaireGame {
 
   pause():  void { if (this._state === 'play')  this._state = 'pause'; }
   resume(): void { if (this._state === 'pause') this._state = 'play';  }
+
+  /** 포기: 판을 끝낸다. 카드는 그대로 두어 연출에 쓰지만, 더 두거나 저장할 수 없다. */
+  giveUp(): void { this._state = 'idle'; }
 
   // ── 승리 판정 ────────────────────────────────────────────────────────────
 
