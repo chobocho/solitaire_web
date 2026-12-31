@@ -20,7 +20,7 @@ const SHOTS = process.argv[2];
     // 그린 횟수를 센다
     await page.addInitScript(() => { const raf = requestAnimationFrame; window.__frames = 0; window.requestAnimationFrame = f => raf(t => { window.__frames++; f(t); }); });
     await page.goto(URL_);
-    await page.waitForFunction(() => document.querySelector('#bg').naturalWidth > 0);
+    await page.waitForFunction(() => document.querySelector('#bg').style.backgroundImage);
     const g = { page, ctx, errors, shadow: new SolitaireGame() };
     g.moves = async () => Number(await page.textContent('#moves-value'));
     g.settle = async () => {                                // 그리기가 멎을 때까지
@@ -129,21 +129,21 @@ const SHOTS = process.argv[2];
     const g = await open({ viewport: { width: 900, height: 700 } }), { page } = g;
     await page.click('#overlay-start-btn'); await g.settle();
     const pixels = () => page.evaluate(() => { const c = document.getElementById('game-canvas'); return c.toDataURL().length + ':' + c.toDataURL().slice(2000, 2400); });
-    let last = await pixels(); const bg0 = await page.getAttribute('#bg', 'src');
+    let last = await pixels(); const bgOf = () => page.evaluate(() => document.getElementById('bg').style.backgroundImage), bg0 = await bgOf();
     await page.click('#btn-settings'); await page.click('[data-row=look]');
     for (const pick of ['front:big', 'front:classic', 'back:blue', 'back:ring', 'back:classic']) {
       await page.click(`[data-pick="${pick}"]`); await page.waitForTimeout(250); await g.settle();
       const now = await pixels(); assert.notEqual(now, last, `${pick} 이 판에 바로 보인다`); last = now;
     }
-    await page.click('[data-pick="bg:walnut"]');
-    assert.notEqual(await page.getAttribute('#bg', 'src'), bg0);
+    await page.click('[data-pick="bg:blue"]');
+    assert.notEqual(await bgOf(), bg0);
     await page.keyboard.press('Escape');
-    assert.match(await page.textContent('[data-row=look]'), /호두나무 · 클래식 · 클래식/);
+    assert.match(await page.textContent('[data-row=look]'), /파란 펠트 · 클래식 · 클래식/);
     await page.click('.toggle:has-text("효과음")'); await page.click('.toggle:has-text("음악")'); await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
     await page.reload(); await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['solitaire.settings'])),
-      { bg: 'walnut', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true });
+      { bg: 'blue', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true });
     // 창이 떠 있는 동안 판의 글쇠가 먹지 않는다
     await page.click('#overlay-start-btn'); await g.settle(); const m = await g.moves();
     await page.keyboard.press('F1'); await page.keyboard.press('s'); await page.keyboard.press('s'); await page.keyboard.press('F1');
@@ -185,7 +185,26 @@ const SHOTS = process.argv[2];
     await done(g, '자동완성, 되돌리기, 다시 하기');
   }
 
-  const all = await Promise.allSettled([playToWin(), phone(), settings(), auto()]);
+  // ── 5. 타일이 정말 읽히고, 음악의 이음매가 들리지 않는다 ───────────────
+  async function media() {
+    const g = await open({ viewport: { width: 900, height: 700 } }), { MUSIC_LOOP } = await at('sound.js');
+    const r = await g.page.evaluate(async ({ start, length }) => {
+      const size = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = no; i.src = src; });
+      const url = css => css.match(/url\("([^"]+)"\)/)[1];
+      const tiles = [await size(url(getComputedStyle(document.getElementById('bg')).backgroundImage)), await size(url(getComputedStyle(document.getElementById('app'), '::before').backgroundImage))];
+      const uri = SOLITAIRE_ASSETS['asset/snd/onecard_music_table.mp3'], bytes = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0));
+      const RATE = 44100, buf = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes.buffer), d = buf.getChannelData(0);
+      // 이음매의 앞뒤 0.1초가 한 바퀴 떨어진 자리와 같은 소리인가. 다르면 그만큼이 튀는 소리다.
+      const a = Math.round(start * RATE), n = Math.round(length * RATE); let diff = 0, all = 0;
+      for (let i = a - 4410; i < a + 4410; i++) { diff += (d[i] - d[i + n]) ** 2; all += d[i] ** 2; }
+      return { tiles, seam: Math.sqrt(diff / all), room: buf.duration - start - length, loud: Math.sqrt(all / 8820) };
+    }, MUSIC_LOOP);
+    assert.deepEqual(r.tiles, [128, 128]);
+    assert.ok(r.loud > 0.001 && r.seam < 0.1 && r.room > 0.1, `음악의 이음매 ${JSON.stringify(r)}`);
+    await done(g, `배경 타일과 음악의 이음매 (차이 ${(r.seam * 100).toFixed(1)}%)`);
+  }
+
+  const all = await Promise.allSettled([playToWin(), phone(), settings(), auto(), media()]);
   await browser.close();
   for (const r of all) if (r.status === 'rejected') { console.error('실패:', r.reason); process.exitCode = 1; }
 })();

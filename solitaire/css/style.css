@@ -3,7 +3,7 @@
 @font-face { font-family: 'SolKR'; font-weight: 700; src: url(../asset/font/kr-700.woff2) format('woff2'); font-display: swap; }
 
 :root {
-  --base: #0f5a2c;               /* 배경 그림의 바탕색 (theme.ts 가 바꾼다) */
+  --base: #1b6043;               /* 펠트의 바탕색 (theme.ts 가 바꾼다) */
   --accent: #e6c46a;             /* 배경마다 다른 강조색 */
   --glass: rgba(13, 16, 26, .74);
   --line: rgba(255, 255, 255, .17);
@@ -24,13 +24,10 @@ button:disabled { cursor: default; }
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .hidden, [hidden] { display: none !important; }
 
-/* ─── 배경 그림 ─── */
-#bg-box { position: fixed; inset: 0; overflow: hidden; background: var(--base); }
-#bg { position: absolute; left: 50%; top: 50%; width: 100vw; height: 100vh; object-fit: cover; transform: translate(-50%, -50%); }
-/* 세로 화면에서는 테두리가 있는 그림을 눕혀 쓴다: 잘려 나가는 곳이 줄어든다 */
-@media (max-aspect-ratio: 1/1) {
-  #bg.turn { width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
-}
+/* ─── 배경: 펠트 타일을 깔고, 가운데는 밝고 가장자리는 어둡게 (고스톱·원카드의 판과 같은 값) ─── */
+.felt { background: var(--base) 0 0 / 64px; }
+.felt::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle farthest-side at 50% 45%, rgba(255, 255, 220, .07), rgba(0, 0, 0, .1) 60%, rgba(0, 0, 0, .46) 130%); }
+#bg { position: fixed; inset: 0; }
 
 /* ─── 큰 틀: 세로는 위 정보·아래 단추, 가로는 위 한 줄 ─── */
 #app {
@@ -43,8 +40,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 #canvas-wrapper { grid-area: board; position: relative; min-height: 0; }
 #game-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 #game-canvas.dragging { cursor: grabbing; }
+/* 나무 띠: 고스톱의 위아래 띠와 같은 타일과 금줄. 가로 화면에서는 단추와 정보가 한 줄이라 띠도 하나로 깐다(#app::before). */
+#header, #dock, #app::before { background: linear-gradient(rgba(0, 0, 0, .42), rgba(0, 0, 0, .16)), url(../asset/ui/wood.webp) 0 0 / 64px; border: 0 solid rgba(212, 175, 55, .8); }
+#header { border-bottom-width: 1.5px; } #dock { border-top-width: 1.5px; }
 
-#header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--glass); border-bottom: 1px solid var(--line); }
+#header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
 #header h1 { font-size: 18px; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .stats { display: flex; flex: 1; justify-content: center; gap: 16px; }
 .stats div { display: flex; flex-direction: column; align-items: center; line-height: 1.25; white-space: nowrap; }
@@ -53,7 +53,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); flex: none; }
 .icon-btn svg { width: 22px; height: 22px; }
 
-#dock { display: flex; gap: 8px; padding: 8px 10px; background: var(--glass); border-top: 1px solid var(--line); justify-content: center; }
+#dock { display: flex; gap: 8px; padding: 8px 10px; justify-content: center; }
 #dock button {
   flex: 1 1 0; max-width: 150px; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); font-size: 13px; font-weight: 700; white-space: nowrap;
@@ -68,7 +68,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 @media (min-aspect-ratio: 11/10) {
   #app { grid: auto minmax(0, 1fr) / minmax(0, 1fr) auto; grid-template-areas: 'dock head' 'board board'; }
-  #dock { border-top: 0; border-bottom: 1px solid var(--line); justify-content: flex-start; padding: 6px 10px; }
+  #app::before { content: ''; grid-area: 1 / 1 / 2 / 3; border-bottom-width: 1.5px; }
+  #header, #dock { background: none; border: 0; }
+  #dock { justify-content: flex-start; padding: 6px 10px; }
   #dock button { flex: 0 1 auto; flex-direction: row; min-height: 40px; padding: 0 13px; gap: 7px; font-size: 14px; max-width: none; }
   #header { gap: 10px; }
   .stats { gap: 18px; padding: 0 8px; }
@@ -218,7 +220,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .choice { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 5px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, .07); font-size: 13px; font-weight: 700; line-height: 1.25; }
 .choice[aria-pressed=true] { border-color: var(--accent); background: rgba(255, 255, 255, .17); }
 .choice[aria-pressed=true]::after { content: ''; position: absolute; right: 7px; top: 7px; width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; background: var(--go); }
-.choice .thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; display: block; }
+.choice .thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 7px; display: block; }
 .choice small { font-weight: 400; font-size: 12.5px; color: rgba(255, 255, 255, .8); }
 .choice .trio { display: flex; justify-content: center; width: 100%; }
 .choice .trio .pic { width: 46%; aspect-ratio: 2 / 3; }

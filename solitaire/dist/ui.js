@@ -7,8 +7,8 @@
 import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee } from './help.js';
-import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgThumb, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.2.0';
+import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
+export const VERSION = '2.3.0';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
@@ -167,7 +167,7 @@ export class Ui {
         this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '화면 꾸미기')), h('div', { class: 'body' }, h('h3', {}, '카드 앞면'), group('front', 'fronts', FRONTS.map(f => ({ id: f.id, el: [
                 h('span', { class: 'trio' }, cardPic(f, 's7'), cardPic(f, 'hq')), f.name, h('small', {}, f.about)
             ] }))), h('h3', {}, '카드 뒷면'), group('back', 'backs', BACKS.map(b => ({ id: b.id, el: [backPic(b), b.name] }))), h('h3', {}, '배경'), group('bg', 'bgs', BACKGROUNDS.map(b => ({ id: b.id, el: [
-                h('img', { class: 'thumb', src: assetUrl(bgThumb(b.id)), alt: '' }), b.name
+                h('span', { class: 'thumb felt', style: `background-image: url(${assetUrl(bgImage(b.id))})` }), b.name
             ] }))))), back, 620);
     }
     // ── 도움말 ──────────────────────────────────────────────────────────────

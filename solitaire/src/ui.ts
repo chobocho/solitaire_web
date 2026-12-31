@@ -8,9 +8,9 @@ import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee, type Block, type Example, type Face } from './help.js';
 import type { Settings } from './settings.js';
-import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgThumb, frontCell, frontOf, type Back, type Front } from './theme.js';
+import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.2.0';
+export const VERSION = '2.3.0';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
@@ -204,7 +204,7 @@ export class Ui {
         group('back', 'backs', BACKS.map(b => ({ id: b.id, el: [backPic(b), b.name] }))),
         h('h3', {}, '배경'),
         group('bg', 'bgs', BACKGROUNDS.map(b => ({ id: b.id, el: [
-          h('img', { class: 'thumb', src: assetUrl(bgThumb(b.id)), alt: '' }), b.name] })))),
+          h('span', { class: 'thumb felt', style: `background-image: url(${assetUrl(bgImage(b.id))})` }), b.name] })))),
     ), back, 620);
   }
 

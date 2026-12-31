@@ -1,11 +1,11 @@
 /**
  * theme.ts - 고를 수 있는 배경, 카드 앞면, 카드 뒷면의 목록 (DOM 을 모르는 자료).
- * 그림은 gamemaker 의 solitaire_art 묶음에서 온다(tools/sync-assets.sh).
+ * 그림은 gamemaker 의 묶음에서 온다(tools/sync-assets.sh).
  */
-/** 묶음에는 11장이 있지만 파일 크기 때문에 둘만 담는다. 늘리려면 여기와 tools/sync-assets.sh 의 목록을 함께 고친다. */
+/** 고스톱과 원카드의 판에 깔린 펠트. 이어 붙는 타일 한 장씩이라 화면이 커도 흐려지지 않고 파일이 작다. */
 export const BACKGROUNDS = [
-    { id: 'felt', name: '초록 펠트', base: '#0f5a2c', accent: '#e6c46a', turn: true },
-    { id: 'walnut', name: '호두나무', base: '#4a2412', accent: '#e9b872', turn: true },
+    { id: 'felt', name: '초록 펠트', base: '#1b6043', accent: '#e6c46a' },
+    { id: 'blue', name: '파란 펠트', base: '#1a4f77', accent: '#e6c46a' },
 ];
 /** 앞면은 모두 13열이고 행은 스페이드, 하트, 다이아몬드, 클로버 순서다. */
 export const FRONTS = [
@@ -29,7 +29,6 @@ export function frontCell(front, name) {
     return { col: RANKS.indexOf(name.slice(1)), row: SUIT_ROW.indexOf(name[0]), cols: 13, rows: front.id === 'classic' ? 5 : 4 };
 }
 export const bgImage = (id) => `asset/img/bg_${id}.webp`;
-export const bgThumb = (id) => `asset/img/bg_${id}_s.webp`;
 const find = (list, id) => list.find(x => x.id === id) ?? list[0];
 export const backgroundOf = (id) => find(BACKGROUNDS, id);
 export const frontOf = (id) => find(FRONTS, id);

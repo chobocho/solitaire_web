@@ -6,7 +6,7 @@ import { calcLayout, columnYs, CARD_RATIO } from '../dist/layout.js';
 import { FxClock, squash, freezeMs, SLAM_MS } from '../dist/feel.js';
 import { Flights, cardKey, poseOf } from '../dist/flights.js';
 import { defaultSettings, parseSettings } from '../dist/settings.js';
-import { BACKGROUNDS, BACKS, FRONTS, bgImage, bgThumb, frontCell } from '../dist/theme.js';
+import { BACKGROUNDS, BACKS, FRONTS, bgImage, frontCell } from '../dist/theme.js';
 import { HELP, isJihee } from '../dist/help.js';
 import { Card, Figure } from '../dist/card.js';
 import { FoundationDeck, TableauDeck, DeckIndex } from '../dist/deck.js';
@@ -90,14 +90,14 @@ test('설정: 모르는 값과 깨진 글자는 그 항목만 기본값', () => 
   assert.equal(defaultSettings(900, true).fx, false);
   assert.deepEqual(parseSettings('{깨짐', base), base);
   assert.deepEqual(parseSettings(null, base), base);
-  assert.deepEqual(parseSettings('{"bg":"walnut","front":"없음","sfx":"네","music":true}', base), { ...base, bg: 'walnut', music: true });
-  assert.equal(parseSettings('{"bg":"space"}', base).bg, 'felt');   // 2.2.0 에서 뺀 배경을 골라 두었던 사람
+  assert.deepEqual(parseSettings('{"bg":"blue","front":"없음","sfx":"네","music":true}', base), { ...base, bg: 'blue', music: true });
+  assert.equal(parseSettings('{"bg":"walnut"}', base).bg, 'felt');   // 지금은 없는 배경을 골라 두었던 사람
 });
 
 test('꾸미기: 고를 수 있는 것마다 그림 파일이 있고, 52장의 칸이 겹치지 않는다', () => {
   assert.deepEqual(readdirSync(new URL('asset/img/', root)).filter(f => f.startsWith('bg_')).sort(),
-    BACKGROUNDS.flatMap(b => [`bg_${b.id}.webp`, `bg_${b.id}_s.webp`]).sort());   // 쓰지 않는 배경이 배포본에 섞이지 않는다
-  for (const b of BACKGROUNDS) for (const p of [bgImage(b.id), bgThumb(b.id)]) assert.ok(existsSync(new URL(p, root)), p);
+    BACKGROUNDS.map(b => `bg_${b.id}.webp`).sort());   // 쓰지 않는 배경이 배포본에 섞이지 않는다
+  for (const b of BACKGROUNDS) assert.ok(existsSync(new URL(bgImage(b.id), root)), b.id);
   for (const x of [...FRONTS, ...BACKS]) assert.ok(existsSync(new URL(x.sheet, root)), x.sheet);
   for (const f of FRONTS) {
     const seen = new Set();

@@ -8,11 +8,17 @@ OC="${2:-../../one_card}"
 PACKS="$GM/gamemaker/core/packs"
 [ -d "$PACKS/solitaire_art_baked" ] || { echo "솔리테어 그림 묶음을 찾지 못했습니다: $PACKS/solitaire_art_baked" >&2; exit 1; }
 [ -d "$OC/asset/img" ] || { echo "one_card 저장소를 찾지 못했습니다: $OC" >&2; exit 1; }
-rm -rf asset/img asset/snd asset/font
-mkdir -p asset/img asset/snd asset/font
+command -v ffmpeg >/dev/null || { echo "ffmpeg 이 필요합니다 (배경 타일을 오리고 음악을 MP3 로 굽는다)" >&2; exit 1; }
+rm -rf asset/img asset/snd asset/font asset/ui
+mkdir -p asset/img asset/snd asset/font asset/ui
 
-# 배경과 카드(그림·큰 숫자·뒷면): 묶음 solitaire_art. 배경 11장 가운데 쓰는 것만(src/theme.ts 와 같게). 조커는 쓰지 않는다.
-cp "$PACKS/solitaire_art_baked/"bg_{felt,walnut}{,_s}.webp asset/img/
+# 배경: 고스톱과 원카드의 판에 깔리는 128픽셀 타일을 시트에서 무손실로 오린다. 칸의 번호는 0 펠트, 2 나무다.
+# 나무는 CSS 만 쓰므로 asset/ui 에 둔다(asset/img 의 것은 JS 의 표에도 담겨 두 번 들어간다).
+tile() { ffmpeg -v error -y -i "$PACKS/$1" -vf "crop=128:128:$(($2 * 128)):0,format=bgra" -c:v libwebp -lossless 1 -compression_level 6 "$3"; }
+tile hwatu_assets/hwatu_tiles_128.png 0 asset/img/bg_felt.webp
+tile onecard_assets/onecard_tiles_128.png 0 asset/img/bg_blue.webp
+tile hwatu_assets/hwatu_tiles_128.png 2 asset/ui/wood.webp
+# 카드(그림·큰 숫자·뒷면): 묶음 solitaire_art. 조커와 배경 11장은 쓰지 않는다.
 cp "$PACKS/solitaire_art_baked/"cards_{art,big,backs}.webp asset/img/
 # 처음부터 쓰던 카드(클래식)와 그 뒷면: 묶음 cards. 원본은 이 저장소의 img/ 다.
 cp "$PACKS/cards/cards_256.png" asset/img/cards_classic.png
@@ -24,8 +30,15 @@ cp "$OC/asset/img/"talk_*.webp asset/img/
 cp "$OC/asset/font/"{OFL.txt,kr-400.woff2,kr-700.woff2} asset/font/
 
 # 소리: 카드는 원카드판, 내리치는 소리는 화투판
-for n in pick play_1 play_2 flip draw shuffle deal error click finish win lose music_table; do
+for n in pick play_1 play_2 flip draw shuffle deal error click finish win lose; do
   cp "$PACKS/onecard_assets/sounds/onecard_$n.wav" asset/snd/
 done
 for n in slap_1 slap_2 slap_3; do cp "$PACKS/hwatu_assets/sounds/hwatu_$n.wav" asset/snd/; done
+# 음악은 길어서 MP3 로 굽는다. MP3 는 앞뒤에 침묵이 붙고 그 길이가 브라우저마다 달라, 통째로 되풀이하면 이음매가 튄다.
+# 그래서 [곡의 끝 0.3초][곡][곡의 처음 0.3초] 로 이어 굽고, 게임은 그 안에서 꼭 한 바퀴 길이만 되풀이한다(src/sound.ts 의 MUSIC_LOOP).
+M="$PACKS/onecard_assets/sounds/onecard_music_table.wav"
+N=264599      # 곡의 길이(표본 수, 22050Hz). 바뀌면 MUSIC_LOOP 도 고친다
+[ "$(ffprobe -v error -show_entries stream=duration_ts -of csv=p=0 "$M")" = "$N" ] || { echo "음악의 길이가 바뀌었습니다: MUSIC_LOOP 와 N 을 고치세요" >&2; exit 1; }
+ffmpeg -v error -y -i "$M" -filter_complex "[0]asplit=3[a][b][c];[a]atrim=start_sample=$((N - 6615)),asetpts=PTS-STARTPTS[t];[c]atrim=end_sample=6615[h];[t][b][h]concat=n=3:v=0:a=1" \
+  -c:a libmp3lame -b:a 64k -map_metadata -1 -fflags +bitexact -flags:a +bitexact asset/snd/onecard_music_table.mp3
 echo "가져옴: 그림 $(ls asset/img | wc -l)장, 소리 $(ls asset/snd | wc -l)개, 글꼴 2벌 ($(du -sh asset | cut -f1))"
