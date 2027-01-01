@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# gamemaker 저장소의 에셋 묶음에서 그림과 소리를 다시 가져온다. 게임이 쓰는 것만 담는다.
-#   bash tools/sync-assets.sh [gamemaker 저장소] [one_card 저장소]   (기본: ../../gamemaker ../../one_card)
+# 에셋 묶음 폴더에서 그림과 소리를 다시 가져온다. 게임이 쓰는 것만 담는다.
+#   bash tools/sync-assets.sh <에셋 묶음 폴더>
+# 지희와 보희(asset/img/talk_*.webp)와 글꼴(asset/font/)은 이 저장소에 있는 것이 원본이다: 건드리지 않는다.
 set -euo pipefail
+[ -d "${1:-}" ] || { echo "쓰는 법: bash tools/sync-assets.sh <에셋 묶음 폴더>" >&2; exit 1; }
+PACKS="$(cd "$1" && pwd)"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-GM="${1:-../../gamemaker}"
-OC="${2:-../../one_card}"
-PACKS="$GM/gamemaker/core/packs"
 [ -d "$PACKS/solitaire_art_baked" ] || { echo "솔리테어 그림 묶음을 찾지 못했습니다: $PACKS/solitaire_art_baked" >&2; exit 1; }
-[ -d "$OC/asset/img" ] || { echo "one_card 저장소를 찾지 못했습니다: $OC" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg 이 필요합니다 (배경 타일을 오리고, 클래식 카드를 WebP 로, 음악을 MP3 로 굽는다)" >&2; exit 1; }
-rm -rf asset/img asset/snd asset/font asset/ui
-mkdir -p asset/img asset/snd asset/font asset/ui
+mkdir -p asset/img asset/snd asset/ui
+find asset/img asset/snd asset/ui -type f ! -name 'talk_*.webp' -delete
 
 # 배경: 고스톱과 원카드의 판에 깔리는 128픽셀 타일을 시트에서 무손실로 오린다. 칸의 번호는 0 펠트, 2 나무다.
 # 나무는 CSS 만 쓰므로 asset/ui 에 둔다(asset/img 의 것은 JS 의 표에도 담겨 두 번 들어간다).
@@ -26,10 +25,6 @@ ffmpeg -v error -y -i "$PACKS/cards/cards_256.png" -vf format=bgra -c:v libwebp 
 cp "$PACKS/solitaire_art_baked/logo_solitaire.webp" asset/ui/logo.webp
 # 한 무늬를 다 모았을 때와 이겼을 때의 이펙트: 묶음 onecard_art
 cp "$PACKS/onecard_art_baked/"art_fx_{star,suits}.webp asset/img/
-# 지희와 보희: 원화는 묶음 ultrapdf_art_src, 구운 것은 one_card 와 같은 그림이다.
-cp "$OC/asset/img/"talk_*.webp asset/img/
-# 한글 글꼴(Noto Sans KR 의 부분 글꼴, OFL)
-cp "$OC/asset/font/"{OFL.txt,kr-400.woff2,kr-700.woff2} asset/font/
 
 # 소리: 카드는 원카드판, 내리치는 소리는 화투판
 for n in pick play_1 play_2 flip draw shuffle deal error click finish win lose; do

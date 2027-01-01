@@ -1,6 +1,6 @@
 /**
  * theme.ts - 고를 수 있는 배경, 카드 앞면, 카드 뒷면의 목록 (DOM 을 모르는 자료).
- * 그림은 gamemaker 의 묶음에서 온다(tools/sync-assets.sh).
+ * 그림은 에셋 묶음에서 온다(tools/sync-assets.sh).
  */
 /** 고스톱과 원카드의 판에 깔린 펠트. 이어 붙는 타일 한 장씩이라 화면이 커도 흐려지지 않고 파일이 작다. */
 export const BACKGROUNDS = [

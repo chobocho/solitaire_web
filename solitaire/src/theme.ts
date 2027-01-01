@@ -1,6 +1,6 @@
 /**
  * theme.ts - 고를 수 있는 배경, 카드 앞면, 카드 뒷면의 목록 (DOM 을 모르는 자료).
- * 그림은 gamemaker 의 묶음에서 온다(tools/sync-assets.sh).
+ * 그림은 에셋 묶음에서 온다(tools/sync-assets.sh).
  */
 
 export interface Background {
