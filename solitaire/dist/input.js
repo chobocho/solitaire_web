@@ -69,6 +69,12 @@ export class InputHandler {
     }
     getDragState() { return this.drag; }
     getKeyboardState() { return this._kbState; }
+    /** 글쇠로 고른 것과 끌던 카드를 놓는다 (화면이 가려질 때) */
+    clearSelection() {
+        this._kbState.selectedDeck = null;
+        if (this.drag.isDragging)
+            this._endDrag();
+    }
     // ── 마우스 ──────────────────────────────────────────────────────────────
     _bindMouse() {
         this.canvas.addEventListener('mousedown', e => {

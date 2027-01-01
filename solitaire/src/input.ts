@@ -106,6 +106,12 @@ export class InputHandler {
   getDragState():     DragState          { return this.drag;     }
   getKeyboardState(): KeyboardSelectState { return this._kbState; }
 
+  /** 글쇠로 고른 것과 끌던 카드를 놓는다 (화면이 가려질 때) */
+  clearSelection(): void {
+    this._kbState.selectedDeck = null;
+    if (this.drag.isDragging) this._endDrag();
+  }
+
   // ── 마우스 ──────────────────────────────────────────────────────────────
 
   private _bindMouse(): void {

@@ -1,6 +1,6 @@
 # solitaire_web
 
-HTML5 Canvas + TypeScript 기반 솔리테어 웹 게임. 현재 버전은 **2.6.2**이고, 바뀐 내용은 [개발 이력](solitaire/history.md)에 있습니다.
+HTML5 Canvas + TypeScript 기반 솔리테어 웹 게임. 현재 버전은 **2.6.3**이고, 바뀐 내용은 [개발 이력](solitaire/history.md)에 있습니다.
 
 ![게임 화면: 넓은 화면에서 두는 모습](solitaire/docs/screenshots/play.webp)
 
@@ -34,7 +34,7 @@ cd solitaire
 npm test                              # 단위 시험
 node tests/e2e/run.cjs                # 배포본을 브라우저에서 끝까지 두기 (playwright 필요)
 node tests/e2e/logo.cjs               # 시작 로고: 저절로 걷히기, 눌러 넘기기, 끄기
-node tests/e2e/pause.cjs              # 멈춘 동안 판 흐리기
+node tests/e2e/pause.cjs              # 멈춘 동안 판 흐리기, 가려지면 일시정지
 node tests/e2e/app.cjs                # 안드로이드 앱 안에서의 뒤로 가기와 종료
 node tests/e2e/back.cjs               # 브라우저의 ← 단추를 진짜로 누르기 (Xvfb, xdotool 필요)
 node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단추의 틈과 넘침을 재기
@@ -87,5 +87,6 @@ node tests/e2e/shots.cjs <폴더>       # 화면 크기 11가지를 찍고 단�
 - **안드로이드 앱**: 앱(solitaire2 저장소) 안에서는 종료할지 묻는 중에 뒤로 가기를 한 번 더 누르면 종료함
 - 처음까지 되돌리기, 같은 배열로 다시 하기, 한 장씩 올리는 자동완성
 - 마우스, 손가락, 글쇠 지원. 더블클릭/더블탭으로 Foundation 자동이동
+- **저절로 일시정지**: 다른 앱이나 탭으로 가거나 화면을 끄면 멈추고, 돌아와서 "계속하기"를 누르면 이어짐
 - IndexedDB 자동저장(이어하기), 폴드부터 FHD까지 맞는 배치
 - 가만히 있을 때는 화면을 다시 그리지 않음
