@@ -47,8 +47,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 #header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
 #header h1 { font-size: 18px; font-weight: 700; color: var(--accent); white-space: nowrap; }
-.stats { display: flex; flex: 1; justify-content: center; gap: 16px; }
-.stats div { display: flex; flex-direction: column; align-items: center; line-height: 1.25; white-space: nowrap; }
+.stats { display: flex; flex: 1; min-width: 0; justify-content: center; gap: 16px; }
+.stats div { display: flex; flex: none; flex-direction: column; align-items: center; line-height: 1.25; white-space: nowrap; }
+/* 랜덤 판의 번호는 열 자리까지 간다. 자리가 모자라면 번호만 줄인다: 단추가 밀려나지 않게. */
+.stats div:first-child { flex: 0 1 auto; min-width: 0; } #game-info { display: flex; min-width: 0; max-width: 100%; }
+#game-info span { white-space: pre; } #game-info span:first-child { overflow: hidden; text-overflow: ellipsis; } #game-info span + span { flex: none; }
 .stats dt { font-size: 12px; color: rgba(255, 255, 255, .72); }
 .stats dd { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); flex: none; }
@@ -68,13 +71,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .icon-btn:active, #dock button:not(:disabled):active, .btn:active { transform: scale(.95); }
 
 @media (min-aspect-ratio: 11/10) {
-  #app { grid: auto minmax(0, 1fr) / minmax(0, 1fr) auto; grid-template-areas: 'dock head' 'board board'; }
+  #app { grid: auto minmax(0, 1fr) / auto minmax(0, 1fr); grid-template-areas: 'dock head' 'board board'; }
   #app::before { content: ''; grid-area: 1 / 1 / 2 / 3; border-bottom-width: 1.5px; }
   #header, #dock { background: none; border: 0; }
   #dock { justify-content: flex-start; padding: 6px 10px; }
   #dock button { flex: 0 1 auto; flex-direction: row; min-height: 40px; padding: 0 13px; gap: 7px; font-size: 14px; max-width: none; }
   #header { gap: 10px; }
-  .stats { gap: 18px; padding: 0 8px; }
+  .stats { gap: 18px; padding: 0 8px; justify-content: flex-end; }
   #header h1 { display: none; }
 }
 /* 접은 전화기와 낮은 창 */
@@ -86,6 +89,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   .icon-btn { width: 34px; height: 34px; }
   .stats div { flex-direction: row; gap: 5px; }
 }
+@media (max-width: 900px) and (min-aspect-ratio: 11/10) {      /* 눕힌 전화기, 펼친 폴드: 판 정보가 들어갈 만큼 여백을 줄인다 */
+  .stats { gap: 11px; padding: 0 2px; } #header { gap: 7px; }
+  #dock { gap: 7px; } #dock button { padding: 0 7px; gap: 4px; }
+}
+@media (max-width: 900px) and (max-height: 480px) and (min-aspect-ratio: 11/10) { .stats div:first-child dt { display: none; } }
+@media (max-width: 820px) and (min-aspect-ratio: 11/10) { .stats dt { display: none; } }
 @media (max-width: 760px) and (min-aspect-ratio: 11/10) {      /* 낮고 좁은 창: 낱말을 줄여 단추와 겹치지 않게 */
   .stats { gap: 11px; padding: 0 4px; } .stats dt { display: none; }
   #dock button { padding: 0 10px; } #dock svg { display: none; } #header { gap: 8px; }
@@ -220,14 +229,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 /* 설정 */
 .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.toggle { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; min-height: 48px; padding: 0 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; }
 .toggle::after { content: ''; width: 42px; height: 24px; border-radius: 12px; background: radial-gradient(circle at 12px 12px, #fff 8.5px, transparent 9.5px) #596078; }
 .toggle[aria-pressed=true]::after { background: radial-gradient(circle at 30px 12px, #fff 8.5px, transparent 9.5px) var(--go); }
-.toggle:last-child { grid-column: 1 / -1; }                      /* 다섯 개라 마지막은 한 줄을 다 쓴다 */
-/* 낮은 화면에서는 셋과 둘, 두 줄로 놓아 스크롤 없이 다 보인다. */
+.pick { gap: 7px; padding-right: 7px; } .pick::after { display: none; } .pick :first-child { margin-left: auto; }
+.draw { min-height: 36px; min-width: 32px; padding: 0 5px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .07); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.draw[aria-pressed=true] { border-color: var(--accent); background: var(--accent); color: #17181f; }
+.bar .draw { padding: 0 12px; }
+@media (max-width: 360px) { .toggle { padding: 0 9px; } .pick { padding-right: 6px; } }
+/* 낮은 화면에서는 셋씩 두 줄로 놓아 스크롤 없이 다 보인다. */
 @media (max-height: 480px) and (min-width: 560px) {
   #panel:has(.toggles) { width: min(560px, 100%); }
-  .toggles { grid-template-columns: repeat(6, 1fr); } .toggle { grid-column: span 2; } .toggle:nth-child(n + 4) { grid-column: span 3; }
+  .toggles { grid-template-columns: repeat(3, 1fr); }
 }
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 5px 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; text-align: left; }
 .row small { flex: 1; text-align: right; font-size: 14px; font-weight: 400; color: rgba(255, 255, 255, .8); }

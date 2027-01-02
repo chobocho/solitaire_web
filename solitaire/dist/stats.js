@@ -3,10 +3,12 @@
  *
  * 끝난 판만 센다. 이기면 승리, 포기하거나 두던 판을 버리고 새 게임을 하면 패배다. 한 수도 두지 않은 판은
  * 부르는 쪽(main.ts)이 거른다. "다시 하기"는 같은 판을 이어 두는 것이라 세지 않는다.
+ * 한 장 뽑기와 세 장 뽑기는 어렵기가 달라 따로 센다.
  */
 import { DIFFICULTIES } from './difficulty.js';
 export const STAT_LEVELS = [...DIFFICULTIES, 'random'];
-export const STATS_KEY = 'solitaire.stats';
+/** 한 장 뽑기의 이름은 세 장 뽑기가 없던 때 그대로다: 그때의 기록이 이어진다. */
+export const STATS_KEY = { 1: 'solitaire.stats', 3: 'solitaire.stats.draw3' };
 const emptyLevel = () => ({ played: 0, won: 0, bestTime: null, bestMoves: null });
 const eachLevel = (make) => Object.fromEntries(STAT_LEVELS.map(l => [l, make(l)]));
 export const emptyStats = () => ({ levels: eachLevel(emptyLevel), streak: 0, bestStreak: 0 });
@@ -59,20 +61,20 @@ export function parseStats(text) {
     };
 }
 /** 저장할 수 없는 창에서는 켜 둔 동안만 남는다. */
-let memory = emptyStats();
+const memory = { 1: emptyStats(), 3: emptyStats() };
 /** 쓸 때마다 새로 읽는다: 다른 탭에서 끝낸 판을 덮어쓰지 않게. */
-export function loadStats() {
+export function loadStats(draw) {
     try {
-        return parseStats(localStorage.getItem(STATS_KEY));
+        return parseStats(localStorage.getItem(STATS_KEY[draw]));
     }
     catch {
-        return memory;
+        return memory[draw];
     }
 }
-export function saveStats(s) {
-    memory = s;
+export function saveStats(draw, s) {
+    memory[draw] = s;
     try {
-        localStorage.setItem(STATS_KEY, JSON.stringify(s));
+        localStorage.setItem(STATS_KEY[draw], JSON.stringify(s));
     }
     catch { /* memory 에만 둔다 */ }
 }

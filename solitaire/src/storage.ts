@@ -28,6 +28,8 @@ export interface GameSnapshot {
   initialDeal?: SavedDeck[];
   /** 이 판의 셔플 시드 (옛 저장본에는 없음) */
   seed?: number;
+  /** 한 번에 넘기는 장수 (옛 저장본에는 없음: 한 장) */
+  draw?: number;
 }
 
 export interface SavedMove {

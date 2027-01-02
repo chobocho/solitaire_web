@@ -8,10 +8,11 @@ import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee, type Block, type Example, type Face } from './help.js';
 import type { Settings } from './settings.js';
+import type { DrawCount } from './solitaire.js';
 import { formatTime, STAT_LEVELS, total, winRate, type LevelStats, type Stats } from './stats.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.7.0';
+export const VERSION = '2.8.0';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
@@ -136,6 +137,15 @@ export class Ui {
     box.replaceChildren(...buttons);
   }
 
+  /** 한 장과 세 장을 고르는 단추 둘 */
+  private draws(names: [string, string], get: () => DrawCount, set: (n: DrawCount) => void): HTMLElement[] {
+    const all: DrawCount[] = [1, 3];
+    const mark = (): void => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(all[i] === get())));
+    const buttons = all.map((n, i) => h('button', { class: 'draw', 'data-draw': n, onclick: () => { this.click(); set(n); mark(); } }, names[i]));
+    mark();
+    return buttons;
+  }
+
   // ── 묻는 창, 일시정지, 결과 ────────────────────────────────────────────
 
   /** 보희가 묻는다. 되돌릴 수 있는 쪽을 위에 둔다. cancel 은 Esc 와 바깥 누름이 할 일. */
@@ -161,10 +171,11 @@ export class Ui {
 
   // ── 설정 ────────────────────────────────────────────────────────────────
 
-  settings(s: Settings, playing: boolean, act: {
+  /** @param dealt 두던 판의 뽑는 장수. 두던 판이 없으면 null */
+  settings(s: Settings, dealt: DrawCount | null, act: {
     change: (patch: Partial<Settings>) => void; close: () => void; help: () => void; stats: () => void; giveUp: () => void;
   }): void {
-    const again = (): void => this.settings(s, playing, act);
+    const again = (): void => this.settings(s, dealt, act);
     const toggle = (key: 'sfx' | 'music' | 'vibrate' | 'fx' | 'logo', name: string): HTMLElement => {
       const b = h('button', { class: 'toggle', onclick: () => {
         act.change({ [key]: !s[key] }); b.setAttribute('aria-pressed', String(s[key])); this.click();
@@ -172,18 +183,24 @@ export class Ui {
       b.setAttribute('aria-pressed', String(s[key]));
       return b;
     };
+    // 고르면 바로 저장되지만 두던 판은 그대로다. 그 말은 버전 자리에 적어 창의 높이가 바뀌지 않게 한다.
+    const note = h('p', { class: 'version', role: 'status' });
+    const tell = (): void => { note.textContent = dealt && dealt !== s.draw ? `다음 새 게임부터 ${s.draw === 3 ? '세' : '한'} 장씩 뽑습니다` : `버전 ${VERSION}`; };
+    tell();
+    const draw = h('div', { class: 'toggle pick', role: 'group', 'aria-label': '더미에서 뽑는 장수' }, '뽑기',
+      ...this.draws(['1장', '3장'], () => s.draw, n => { act.change({ draw: n }); tell(); }));
     this.show(h('div', { class: 'sheet' },
       h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)),
       h('div', { class: 'body' },
         h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'),
-          toggle('logo', '시작 로고')),
+          toggle('logo', '시작 로고'), draw),
         h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기',
           h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name} · ${backOf(s.back).name}`), icon('next')),
         h('div', { class: 'pairs' },
           this.button('도움말', 'ghost', act.help),
           this.button('통계', 'ghost', act.stats),
-          playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)),
-        h('p', { class: 'version' }, `버전 ${VERSION}`)),
+          dealt ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)),
+        note),
     ), act.close, 440);
   }
 
@@ -213,13 +230,13 @@ export class Ui {
 
   // ── 통계 ────────────────────────────────────────────────────────────────
 
-  /** @param clear 모두 지우는 물음을 띄운다. 지울 것이 없으면 단추도 없다. */
-  stats(s: Stats, back: () => void, clear: () => void): void {
+  /** @param turn 다른 장수의 통계를 연다. @param clear 모두 지우는 물음을 띄운다. 지울 것이 없으면 단추도 없다. */
+  stats(s: Stats, draw: DrawCount, back: () => void, turn: (n: DrawCount) => void, clear: () => void): void {
     const all = total(s), rate = (l: LevelStats): string => l.played ? `${winRate(l)}%` : '-';
     const row = (name: string, l: LevelStats): HTMLElement => h('tr', {}, h('th', { scope: 'row' }, name),
       ...[l.played, l.won, rate(l), l.bestTime === null ? '-' : formatTime(l.bestTime), l.bestMoves ?? '-'].map(v => h('td', {}, String(v))));
     this.show(h('div', { class: 'sheet' },
-      h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '통계')),
+      h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '통계'), ...this.draws(['한 장', '세 장'], () => draw, turn)),
       h('div', { class: 'body' },
         h('dl', { class: 'tiles' }, ...([['둔 판', all.played], ['승률', rate(all)], ['연승', s.streak], ['최고 연승', s.bestStreak]] as const)
           .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))),

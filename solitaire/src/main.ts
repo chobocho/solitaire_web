@@ -1,4 +1,4 @@
-import { SolitaireGame } from './solitaire.js';
+import { SolitaireGame, type DrawCount } from './solitaire.js';
 import { Renderer, type DragState } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
@@ -37,6 +37,9 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el;
 };
 
+/** 한 장 뽑기의 이름은 세 장 뽑기가 없던 때 그대로다. */
+const lfsrKey = (d: Difficulty, draw: DrawCount): string => draw === 3 ? `${d}3` : d;
+
 // ─── GameController ────────────────────────────────────────────────────────
 
 class GameController {
@@ -51,8 +54,8 @@ class GameController {
   private input: InputHandler;
 
   private level = 'easy';
-  /** 난이도별 LFSR 상태 (IndexedDB에서 로드) */
-  private lfsrState: Partial<Record<Difficulty, number>> = {};
+  /** 난이도와 뽑는 장수마다의 LFSR 상태 (IndexedDB에서 로드). 이름은 lfsrKey 가 정한다. */
+  private lfsrState: Record<string, number> = {};
 
   private startTime:     number = 0;
   private elapsed:       number = 0;
@@ -73,7 +76,7 @@ class GameController {
   /** 도는 연출을 건너뛰는 법. armed: 연출 도중에 눌렀고, 떼면 건너뛴다. */
   private _skip: { from: number; armed: boolean; run: () => void } | null = null;
   /** 이어하기에 남아 있지만 아직 열지 않은 판. 새 게임을 하면 버려진다. */
-  private _saved: { seed: number; moves: number } | null = null;
+  private _saved: { seed: number; moves: number; draw: DrawCount } | null = null;
   /** 연출이 끝난 뒤의 일을 새 판이 시작되면 버리기 위한 번호 */
   private _round = 0;
 
@@ -121,9 +124,9 @@ class GameController {
     this._applySettings();
     await Promise.all([this.renderer.art.use(this.settings.front, this.settings.back), this.storage.init()]);
     this.renderer.resize();
-    for (const d of DIFFICULTIES) {
-      const v = await this.storage.loadLevelState(d);
-      if (v !== null) this.lfsrState[d] = v;
+    for (const key of DIFFICULTIES.flatMap(d => [lfsrKey(d, 1), lfsrKey(d, 3)])) {
+      const v = await this.storage.loadLevelState(key);
+      if (v !== null) this.lfsrState[key] = v;
     }
     await this._checkSavedGame();
     this._updateUI();
@@ -211,7 +214,7 @@ class GameController {
   private _openSettings(): void {
     if (this._ending) return;
     this._hold();
-    this.ui.settings(this.settings, this.game.state === 'pause', {
+    this.ui.settings(this.settings, this.game.state === 'pause' ? this.game.draw : null, {
       change: p => this._changeSettings(p),
       close:  () => this._resume(),
       help:   () => this._openHelp(),
@@ -222,19 +225,21 @@ class GameController {
 
   // ── 통계 ────────────────────────────────────────────────────────────────
 
-  private _openStats(back: () => void): void {
-    this.ui.stats(loadStats(), back, () => {
-      const again = (): void => this._openStats(back);
-      this.ui.ask('bohee_think', '통계를 모두 지울까요? 지우면 되돌릴 수 없어요.', [
+  private _openStats(back: () => void, draw: DrawCount = this.settings.draw): void {
+    const again = (d: DrawCount = draw): void => this._openStats(back, d);
+    this.ui.stats(loadStats(draw), draw, back, again, () => {
+      this.ui.ask('bohee_think', `${draw === 3 ? '세' : '한'} 장 뽑기의 통계를 모두 지울까요? 지우면 되돌릴 수 없어요.`, [
         { label: '그대로 두기', kind: 'go', run: again },
-        { label: '지우기', kind: 'stop', run: () => { saveStats(emptyStats()); again(); } },
+        { label: '지우기', kind: 'stop', run: () => { saveStats(draw, emptyStats()); again(); } },
       ], again);
     });
   }
 
   /** 끝난 판을 통계에 더한다. 한 수도 두지 않은 판은 세지 않는다. */
-  private _record(seed: number, moves: number, won: boolean): void {
-    if (moves > 0) saveStats(recordGame(loadStats(), difficultyOfSeed(seed) ?? 'random', won ? { seconds: this.elapsed, moves } : null));
+  private _record(g: { seed: number; moves: number; draw: DrawCount }, won: boolean): void {
+    if (g.moves === 0) return;
+    const level = difficultyOfSeed(g.seed, g.draw) ?? 'random';
+    saveStats(g.draw, recordGame(loadStats(g.draw), level, won ? { seconds: this.elapsed, moves: g.moves } : null));
   }
 
   private _setLevel(v: string): void {
@@ -247,7 +252,7 @@ class GameController {
   private async _checkSavedGame(): Promise<void> {
     const snap = await this.storage.load();
     $('overlay-continue-btn').classList.toggle('hidden', !snap);
-    this._saved = snap && { seed: snap.seed ?? 0, moves: snap.moveCount };
+    this._saved = snap && { seed: snap.seed ?? 0, moves: snap.moveCount, draw: snap.draw === 3 ? 3 : 1 };
     if (snap) $('saved-info').textContent = `${formatSavedAt(snap.savedAt)} · 이동 ${snap.moveCount}회 · ${formatTime(snap.elapsed)}`;
   }
 
@@ -302,12 +307,12 @@ class GameController {
 
   private _newGame(): void {
     // 두던 판이나, 이어하지 않은 저장된 판을 버리는 것은 진 것으로 센다.
-    const left = this._playing() ? { seed: this.game.seed, moves: this.game.moveCount } : this._saved;
-    if (left) this._record(left.seed, left.moves, false);
+    const left = this._playing() ? this._current() : this._saved;
+    if (left) this._record(left, false);
     this._saved = null;
     this._begin();
     this._forgetSave();
-    this.game.deal(this._chooseSeed());
+    this.game.deal(this._chooseSeed(), this.settings.draw);
     this._dealt();
   }
 
@@ -350,6 +355,11 @@ class GameController {
     this.game.resume();
     this._startTimer();
     this._updateUI();
+  }
+
+  /** 통계에 적을 지금 판 */
+  private _current(): { seed: number; moves: number; draw: DrawCount } {
+    return { seed: this.game.seed, moves: this.game.moveCount, draw: this.game.draw };
   }
 
   private _playing(): boolean { return this.game.state === 'play' || this.game.state === 'pause'; }
@@ -440,19 +450,19 @@ class GameController {
    */
   private _chooseSeed(): number | undefined {
     if (!(DIFFICULTIES as readonly string[]).includes(this.level)) return undefined;
-    const level = this.level as Difficulty;
-    const r = pickSeedByLfsr(level, this.lfsrState[level] ?? randomLfsrState());
-    this.lfsrState[level] = r.state;
-    void this.storage.saveLevelState(level, r.state);
+    const level = this.level as Difficulty, draw = this.settings.draw, key = lfsrKey(level, draw);
+    const r = pickSeedByLfsr(level, this.lfsrState[key] ?? randomLfsrState(), draw);
+    this.lfsrState[key] = r.state;
+    void this.storage.saveLevelState(key, r.state);
     return r.seed;
   }
 
-  /** 헤더 표시: "#시드 난이도" (시드 정보가 없는 옛 저장본은 "-") */
-  private _gameInfoText(): string {
+  /** 헤더 표시: "#시드 난이도", 세 장 뽑기면 뒤에 "·3장" (시드 정보가 없는 옛 저장본은 "-"). 자리가 모자라면 앞의 번호만 줄어든다. */
+  private _gameInfo(): string[] {
     const seed = this.game.seed;
-    if (!seed) return '-';
-    const d = difficultyOfSeed(seed);
-    return `#${seed} ${d ? DIFFICULTY_LABEL[d] : '랜덤'}`;
+    if (!seed) return ['-'];
+    const d = difficultyOfSeed(seed, this.game.draw);
+    return [`#${seed}`, ` ${d ? DIFFICULTY_LABEL[d] : '랜덤'}${this.game.draw === 3 ? '·3장' : ''}`];
   }
 
   private _pause(): void {
@@ -570,7 +580,7 @@ class GameController {
     const refill = this.game.getDeck(DeckIndex.Stock).isEmpty();
     if (!this.game.flipStock()) return;
     this.sound.play(refill ? 'shuffle' : 'flip');
-    this._after(before, { style: refill ? 'glide' : 'flip' });
+    this._after(before, { style: refill ? 'glide' : 'flip', gap: refill ? 0 : 70 });      // 세 장이면 차례로 넘어온다
   }
 
   // ── 자동완성: 한 장씩 탁, 탁 ────────────────────────────────────────────
@@ -636,7 +646,7 @@ class GameController {
 
   private _onWin(): void {
     this._stopTimer();
-    this._record(this.game.seed, this.game.moveCount, true);
+    this._record(this._current(), true);
     this._stopAuto();
     this._forgetSave();
     this._ending = true;
@@ -669,7 +679,7 @@ class GameController {
     this.ui.close();
     this._stopTimer();
     this._forgetSave();
-    this._record(this.game.seed, this.game.moveCount, false);
+    this._record(this._current(), false);
     this.game.giveUp();
     this._ending = true;
     this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done),
@@ -688,7 +698,7 @@ class GameController {
 
   private _updateUI(): void {
     this.elMoves.textContent = String(this.game.moveCount);
-    this.elGameInfo.textContent = this._gameInfoText();
+    this.elGameInfo.replaceChildren(...this._gameInfo().map(t => Object.assign(document.createElement('span'), { textContent: t })));
     this.elTimer.textContent = formatTime(this.elapsed);
     const on = this._playing();
     this.elUndo.disabled    = !on || !this.game.canUndo;

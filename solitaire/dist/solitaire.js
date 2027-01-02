@@ -18,6 +18,7 @@ export class SolitaireGame {
         this._initialDeal = null;
         /** 현재 판의 셔플 시드 (deal() 시 기록) */
         this._seed = 0;
+        this._draw = 1;
         this._buildDecks();
     }
     // ── Getter ──────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ export class SolitaireGame {
     get moveCount() { return this._moveCount; }
     get canUndo() { return this._history.length > 0; }
     get seed() { return this._seed; }
+    get draw() { return this._draw; }
     getDeck(index) { return this._decks[index]; }
     // ── 초기화 ─────────────────────────────────────────────────────────────
     _buildDecks() {
@@ -44,9 +46,11 @@ export class SolitaireGame {
      * - 각 열 맨 위 카드만 앞면
      * - 나머지 24장 → 스톡(뒤집어서)
      * @param seed 지정하면 같은 시드로 항상 같은 배치. 생략 시 랜덤.
+     * @param draw 이 판에서 한 번에 넘기는 장수. 판이 끝날 때까지 바뀌지 않는다.
      */
-    deal(seed) {
+    deal(seed, draw = 1) {
         this._buildDecks();
+        this._draw = draw;
         this._history = [];
         this._moveCount = 0;
         const init = new InitDeck(seed);
@@ -112,7 +116,7 @@ export class SolitaireGame {
     }
     // ── 스톡 뒤집기 ─────────────────────────────────────────────────────────
     /**
-     * 스톡 클릭: 스톡 맨 위 카드를 웨이스트로 이동
+     * 스톡 클릭: 스톡 맨 위부터 draw 장(모자라면 남은 만큼)을 웨이스트로 이동. 한 수로 센다.
      * 스톡이 비면 웨이스트를 다시 스톡으로 복원 (무한 재시도 가능)
      */
     flipStock() {
@@ -132,9 +136,10 @@ export class SolitaireGame {
             return true;
         }
         // 스톡 → 웨이스트 이동
-        const card = stock.drawCard();
-        waste.addCard(card);
-        this._history.push({ type: 'flip' });
+        const count = Math.min(this._draw, stock.size());
+        for (let i = 0; i < count; i++)
+            waste.addCard(stock.drawCard());
+        this._history.push({ type: 'flip', count });
         this._moveCount++;
         return true;
     }
@@ -290,13 +295,15 @@ export class SolitaireGame {
             return false;
         const cmd = this._history.pop();
         if (cmd.type === 'flip') {
-            // 웨이스트 맨 위 카드를 스톡으로 돌려보내기
+            // 넘긴 카드를 스톡으로 돌려보내기 (세 장 뽑기가 없던 때의 저장본에는 count 가 0 이다)
             const waste = this._decks[DeckIndex.Waste];
             const stock = this._decks[DeckIndex.Stock];
-            const card = waste.pop();
-            if (card) {
-                card.close();
-                stock.push(card);
+            for (let i = cmd.count || 1; i > 0; i--) {
+                const card = waste.pop();
+                if (card) {
+                    card.close();
+                    stock.push(card);
+                }
             }
         }
         else if (cmd.type === 'refill') {
@@ -369,6 +376,7 @@ export class SolitaireGame {
             history,
             initialDeal: this._initialDeal ?? undefined,
             seed: this._seed,
+            draw: this._draw,
         };
     }
     restore(snap) {
@@ -404,6 +412,7 @@ export class SolitaireGame {
             this._state = snap.gameState;
             this._initialDeal = snap.initialDeal ?? null;
             this._seed = snap.seed ?? 0;
+            this._draw = snap.draw === 3 ? 3 : 1;
             return snap.elapsed;
         }
         catch {

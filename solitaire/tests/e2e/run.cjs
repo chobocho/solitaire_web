@@ -29,7 +29,7 @@ const SHOTS = process.argv[2];
       for (let i = 0; i < 150; i++) if (await page.evaluate(() => window.__still())) return;
       throw new Error('그리기가 멎지 않는다');
     };
-    g.adopt = async () => { g.shadow.deal(Number((await page.textContent('#game-info')).match(/#(\d+)/)[1])); await g.settle(); };
+    g.adopt = async () => { const info = await page.textContent('#game-info'); g.shadow.deal(Number(info.match(/#(\d+)/)[1]), info.endsWith('·3장') ? 3 : 1); await g.settle(); };
     g.at = async (deck, fromTop = 0) => {                   // 덱의 위에서 fromTop 번째 카드를 잡을 자리
       const box = await page.locator('#game-canvas').boundingBox(), L = calcLayout(box.width, box.height);
       const cards = g.shadow.getDeck(deck).toArray(), n = cards.length;
@@ -45,12 +45,13 @@ const SHOTS = process.argv[2];
   const done = async (g, name) => { assert.deepEqual(g.errors, [], name); await g.ctx.close(); console.log('통과: ' + name); };
 
   // ── 1. 마우스로 끝까지 두어 이긴다 ─────────────────────────────────────
-  async function playToWin() {
+  async function playToWin(draw = 1) {
     const g = await open({ viewport: { width: 1280, height: 800 } }), { page, shadow } = g;
     // 앞의 수백 수는 이펙트를 끄고 빠르게, 마지막 열두 수는 켜고 둔다.
     const toggleFx = async () => { await page.click('#btn-settings'); await page.click('.toggle:has-text("이펙트")'); await page.keyboard.press('Escape'); };
-    await page.click('#overlay-start-btn'); await g.adopt(); await toggleFx();
-    const r = solve(layoutFromSeed(shadow.seed), { maxNodes: 5000 });
+    if (draw === 3) { await page.click('#start-settings'); await page.click('#panel [data-draw="3"]'); await page.keyboard.press('Escape'); }
+    await page.click('#overlay-start-btn'); await g.adopt(); await toggleFx(); assert.equal(shadow.draw, draw);
+    const r = solve(layoutFromSeed(shadow.seed), { maxNodes: 5000, draw });
     assert.equal(r.status, 'solved');
     let n = 0;
     const flip = async () => { await page.mouse.click(...await g.at(D.Stock)); assert.ok(shadow.flipStock()); n++; await g.settle(); };
@@ -70,19 +71,19 @@ const SHOTS = process.argv[2];
         const to = m.kind === 'toFoundation' ? D.Found1 + Math.floor(m.card / 13) : D.Tab1 + m.to;
         if (m.kind === 'wasteToTableau' || m.from === 'waste') { await bring(m.card); await drag(D.Waste, to, 1); } else await drag(D.Tab1 + m.from, to, 1);
       }
-      if (SHOTS && !shot && i >= r.moves.length / 2) { shot = true; await page.screenshot({ path: path.join(SHOTS, 'play.png') }); }
+      if (SHOTS && draw === 1 && !shot && i >= r.moves.length / 2) { shot = true; await page.screenshot({ path: path.join(SHOTS, 'play.png') }); }
     }
     assert.equal(shadow.state, 'win');
-    await page.waitForTimeout(1900); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win1.png') });
-    await page.waitForTimeout(1500); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win2.png') });
+    await page.waitForTimeout(1900); if (SHOTS && draw === 1) await page.screenshot({ path: path.join(SHOTS, 'win1.png') });
+    await page.waitForTimeout(1500); if (SHOTS && draw === 1) await page.screenshot({ path: path.join(SHOTS, 'win2.png') });
     await page.waitForSelector('.result', { timeout: 20000 });
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win3.png') });
+    if (SHOTS && draw === 1) await page.screenshot({ path: path.join(SHOTS, 'win3.png') });
     assert.match(await page.textContent('.result'), /모두 올렸어요/);
-    const easy = await page.evaluate(() => JSON.parse(localStorage['solitaire.stats']).levels.easy);
+    const easy = await page.evaluate(draw => JSON.parse(localStorage[draw === 3 ? 'solitaire.stats.draw3' : 'solitaire.stats']).levels.easy, draw);
     assert.deepEqual([easy.played, easy.won, easy.bestMoves], [1, 1, shadow.moveCount], '이긴 판이 통계에 한 번 들어간다');
     await page.reload(); await page.waitForTimeout(400);
     assert.equal(await page.isVisible('#overlay-continue-btn'), false, '이긴 판은 이어하기에 남지 않는다');
-    await done(g, `마우스로 ${n}수를 두어 이김`);
+    await done(g, `${draw === 3 ? '세' : '한'} 장 뽑기: 마우스로 ${n}수를 두어 이김`);
   }
 
   // ── 2. 전화기: 스톡 연타, 두 번 누르기, 손가락으로 끌기, 이어하기 ───────
@@ -151,7 +152,7 @@ const SHOTS = process.argv[2];
     await page.keyboard.press('Escape');
     await page.reload(); await page.waitForTimeout(500);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['solitaire.settings'])),
-      { bg: 'blue', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true, logo: true });
+      { bg: 'blue', front: 'classic', back: 'classic', sfx: false, music: true, vibrate: true, fx: true, logo: true, draw: 1 });
     // 창이 떠 있는 동안 판의 글쇠가 먹지 않는다
     await page.click('#overlay-start-btn'); await g.settle(); const m = await g.moves();
     await page.keyboard.press('F1'); await page.keyboard.press('s'); await page.keyboard.press('s'); await page.keyboard.press('F1');
@@ -214,7 +215,7 @@ const SHOTS = process.argv[2];
     await done(g, `배경 타일과 음악의 이음매 (차이 ${(r.seam * 100).toFixed(1)}%)`);
   }
 
-  const all = await Promise.allSettled([playToWin(), phone(), settings(), auto(), media()]);
+  const all = await Promise.allSettled([playToWin(), playToWin(3), phone(), settings(), auto(), media()]);
   await browser.close();
   for (const r of all) if (r.status === 'rejected') { console.error('실패:', r.reason); process.exitCode = 1; }
 })();

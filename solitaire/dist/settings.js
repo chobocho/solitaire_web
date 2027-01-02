@@ -5,7 +5,7 @@ import { BACKGROUNDS, FRONTS, BACKS } from './theme.js';
 export const SETTINGS_KEY = 'solitaire.settings';
 /** 처음 켰을 때의 값. 좁은 화면에서는 숫자가 큰 앞면으로 시작한다. */
 export function defaultSettings(shortSide, reducedMotion = false) {
-    return { bg: 'felt', front: shortSide < 600 ? 'big' : 'art', back: 'red', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true };
+    return { bg: 'felt', front: shortSide < 600 ? 'big' : 'art', back: 'red', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true, draw: 1 };
 }
 /** 저장된 글자를 읽는다. 모르는 값이나 깨진 값은 그 항목만 기본값으로 돌린다. */
 export function parseSettings(text, base) {
@@ -21,6 +21,7 @@ export function parseSettings(text, base) {
     return {
         bg: pick('bg', BACKGROUNDS), front: pick('front', FRONTS), back: pick('back', BACKS),
         sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'), logo: flag('logo'),
+        draw: raw.draw === 1 || raw.draw === 3 ? raw.draw : base.draw,
     };
 }
 export function loadSettings() {

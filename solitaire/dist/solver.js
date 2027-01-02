@@ -1,5 +1,7 @@
 // ─── 클론다이크 솔버 ─────────────────────────────────────────────────────────
-// 규칙: 스톡 1장 뽑기, 재순환 무제한 → 스톡/웨이스트 카드는 언제든 순환해서 꺼낼 수 있다.
+// 규칙: 재순환 무제한.
+//   한 장 뽑기 → 스톡/웨이스트 카드는 언제든 순환해서 꺼낼 수 있다.
+//   세 장 뽑기 → 지금 자리(pos)에서 세 장씩 넘겨 맨 위로 오는 카드만 꺼낼 수 있고, 꺼내면 그 뒤의 묶음이 밀린다.
 // 카드 id = 무늬(0=♣ 1=♦ 2=♥ 3=♠) * 13 + (숫자 - 1)
 // 탐색: DFS + 방문 상태 메모 + 안전한 파운데이션 자동 이동.
 // 제한: 파운데이션 → 태블로 이동은 탐색하지 않는다.
@@ -22,7 +24,7 @@ export function layoutFromGame(game) {
     }
     const stock = game.getDeck(DeckIndex.Stock).toArray().map(cid).reverse(); // 뽑는 순서
     const waste = game.getDeck(DeckIndex.Waste).toArray().map(cid);
-    return { tableau, talon: [...waste, ...stock] };
+    return { tableau, talon: [...waste, ...stock], turned: waste.length };
 }
 /** 시드로 deal한 초기 배치 */
 export function layoutFromSeed(seed) {
@@ -31,11 +33,33 @@ export function layoutFromSeed(seed) {
     return layoutFromGame(game);
 }
 // ─── 상태 유틸 ───────────────────────────────────────────────────────────────
-function fromLayout(l) {
+/** 세 장의 경계나 맨 끝에 있으면 꺼낼 수 있는 카드가 처음(0)과 같다. 같은 상태를 두 번 보지 않게 하나로 적는다. */
+const fold = (pos, size) => pos % 3 === 0 || pos === size ? 0 : pos;
+/** 지금 꺼낼 수 있는 talon 의 자리들. O(talon) */
+function reachable(s, draw) {
+    const n = s.talon.length;
+    if (draw === 1)
+        return s.talon.map((_, i) => i);
+    const out = new Set();
+    if (s.pos > 0)
+        for (let p = s.pos; p < n; p += 3)
+            out.add(p - 1); // 이번에 넘기는 동안
+    for (let p = 3; p < n; p += 3)
+        out.add(p - 1); // 다시 처음부터
+    if (n > 0)
+        out.add(n - 1);
+    return [...out];
+}
+function takeTalon(s, at, draw) {
+    s.talon.splice(at, 1);
+    s.pos = draw === 1 ? 0 : fold(at, s.talon.length);
+}
+function fromLayout(l, draw) {
     return {
         piles: l.tableau.map(p => ({ c: [...p.down, ...p.up], d: p.down.length })),
         found: [...(l.foundation ?? [0, 0, 0, 0])],
         talon: [...l.talon],
+        pos: draw === 1 ? 0 : fold(l.turned ?? 0, l.talon.length),
     };
 }
 function isSolved(s) {
@@ -43,10 +67,10 @@ function isSolved(s) {
 }
 function stateKey(s) {
     const piles = s.piles.map(p => `${p.d}:${p.c.join(',')}`).sort().join('|');
-    return `${piles}#${s.found.join(',')}#${s.talon.join(',')}`;
+    return `${piles}#${s.found.join(',')}#${s.talon.join(',')}#${s.pos}`;
 }
 function cloneState(s) {
-    return { piles: s.piles.map(p => ({ c: p.c.slice(), d: p.d })), found: s.found.slice(), talon: s.talon.slice() };
+    return { piles: s.piles.map(p => ({ c: p.c.slice(), d: p.d })), found: s.found.slice(), talon: s.talon.slice(), pos: s.pos };
 }
 /** 카드를 빼낸 뒤 맨 위가 뒷면이면 뒤집는다 */
 function revealTop(p) {
@@ -63,7 +87,7 @@ function isSafe(s, id) {
     return s.found[opp[0]] >= r - 1 && s.found[opp[1]] >= r - 1;
 }
 /** 안전한 파운데이션 이동을 최대한 적용 (제자리 변경) */
-function applySafeMoves(s, out) {
+function applySafeMoves(s, out, draw) {
     let changed = true;
     while (changed) {
         changed = false;
@@ -80,10 +104,11 @@ function applySafeMoves(s, out) {
                 changed = true;
             }
         }
-        for (let t = 0; t < s.talon.length; t++) {
+        // 세 장 뽑기에서는 한 장을 빼면 나머지 묶음이 밀리므로 저절로 올려도 되는 카드가 아니다.
+        for (let t = 0; draw === 1 && t < s.talon.length; t++) {
             const id = s.talon[t];
             if (s.found[suitOf(id)] === rankOf(id) - 1 && isSafe(s, id)) {
-                s.talon.splice(t, 1);
+                takeTalon(s, t, draw);
                 s.found[suitOf(id)]++;
                 out.push({ kind: 'toFoundation', from: 'waste', card: id });
                 changed = true;
@@ -98,11 +123,11 @@ function canPlace(p, id) {
     const top = p.c[p.c.length - 1];
     return rankOf(top) === rankOf(id) + 1 && isRed(top) !== isRed(id);
 }
-function successors(s) {
+function successors(s, draw) {
     const res = [];
     const push = (move, ns, prio) => {
         const moves = [move];
-        applySafeMoves(ns, moves);
+        applySafeMoves(ns, moves, draw);
         res.push({ moves, state: ns, prio });
     };
     for (let i = 0; i < s.piles.length; i++) {
@@ -141,11 +166,11 @@ function successors(s) {
         }
     }
     // 스톡/웨이스트 → 파운데이션 / 태블로
-    for (let t = 0; t < s.talon.length; t++) {
+    for (const t of reachable(s, draw)) {
         const id = s.talon[t];
         if (s.found[suitOf(id)] === rankOf(id) - 1) {
             const ns = cloneState(s);
-            ns.talon.splice(t, 1);
+            takeTalon(ns, t, draw);
             ns.found[suitOf(id)]++;
             push({ kind: 'toFoundation', from: 'waste', card: id }, ns, 2);
         }
@@ -153,7 +178,7 @@ function successors(s) {
             if (!canPlace(s.piles[j], id))
                 continue;
             const ns = cloneState(s);
-            ns.talon.splice(t, 1);
+            takeTalon(ns, t, draw);
             ns.piles[j].c.push(id);
             push({ kind: 'wasteToTableau', to: j, card: id }, ns, 2);
         }
@@ -215,13 +240,13 @@ class MinHeap {
     }
 }
 export function solve(layout, opts = {}) {
-    const maxNodes = opts.maxNodes ?? 100000;
+    const maxNodes = opts.maxNodes ?? 100000, draw = opts.draw ?? 1;
     const visited = new Set();
     const heap = new MinHeap();
     let nodes = 0;
-    const start = fromLayout(layout);
+    const start = fromLayout(layout, draw);
     const init = [];
-    applySafeMoves(start, init);
+    applySafeMoves(start, init, draw);
     heap.push({ state: start, parent: null, moves: init, f: heuristic(start) });
     while (heap.size > 0) {
         const node = heap.pop();
@@ -239,7 +264,7 @@ export function solve(layout, opts = {}) {
             return { status: 'unknown', nodes, moves: [] };
         visited.add(key);
         nodes++;
-        for (const succ of successors(s)) {
+        for (const succ of successors(s, draw)) {
             heap.push({ state: succ.state, parent: node, moves: succ.moves, f: heuristic(succ.state) + succ.prio * 0.01 });
         }
     }

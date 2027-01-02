@@ -2,6 +2,7 @@
  * settings.ts - 설정 값과 저장(localStorage). 판(IndexedDB)과 따로 두어 옛 저장본은 그대로 이어진다.
  */
 import { BACKGROUNDS, FRONTS, BACKS } from './theme.js';
+import type { DrawCount } from './solitaire.js';
 
 export interface Settings {
   bg:    string;
@@ -14,13 +15,15 @@ export interface Settings {
   fx:      boolean;
   /** 켤 때 나오는 로고. index.html 의 작은 스크립트도 이 이름으로 읽는다. */
   logo:    boolean;
+  /** 더미를 한 번 누를 때 넘기는 장수. 다음 새 게임부터 쓴다: 두던 판은 시작할 때의 규칙을 지킨다. */
+  draw:    DrawCount;
 }
 
 export const SETTINGS_KEY = 'solitaire.settings';
 
 /** 처음 켰을 때의 값. 좁은 화면에서는 숫자가 큰 앞면으로 시작한다. */
 export function defaultSettings(shortSide: number, reducedMotion = false): Settings {
-  return { bg: 'felt', front: shortSide < 600 ? 'big' : 'art', back: 'red', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true };
+  return { bg: 'felt', front: shortSide < 600 ? 'big' : 'art', back: 'red', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true, draw: 1 };
 }
 
 /** 저장된 글자를 읽는다. 모르는 값이나 깨진 값은 그 항목만 기본값으로 돌린다. */
@@ -36,6 +39,7 @@ export function parseSettings(text: string | null, base: Settings): Settings {
   return {
     bg: pick('bg', BACKGROUNDS), front: pick('front', FRONTS), back: pick('back', BACKS),
     sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'), logo: flag('logo'),
+    draw: raw.draw === 1 || raw.draw === 3 ? raw.draw : base.draw,
   };
 }
 
