@@ -1,6 +1,6 @@
 # solitaire_web
 
-HTML5 Canvas + TypeScript 기반 솔리테어 웹 게임. 현재 버전은 **2.6.3**이고, 바뀐 내용은 [개발 이력](solitaire/history.md)에 있습니다.
+HTML5 Canvas + TypeScript 기반 솔리테어 웹 게임. 현재 버전은 **2.6.4**이고, 바뀐 내용은 [개발 이력](solitaire/history.md)에 있습니다.
 
 ![게임 화면: 넓은 화면에서 두는 모습](solitaire/docs/screenshots/play.webp)
 
