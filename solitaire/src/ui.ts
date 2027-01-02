@@ -12,7 +12,7 @@ import type { DrawCount } from './solitaire.js';
 import { formatTime, STAT_LEVELS, total, winRate, type LevelStats, type Stats } from './stats.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.8.0';
+export const VERSION = '2.8.1';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
@@ -269,8 +269,11 @@ export class Ui {
     const low = window.innerHeight < 700;
     const blocks = p.blocks.flatMap((b): Block[] => {
       if (b.kind !== 'table' || !low || b.rows.length < 4) return [b];
-      const half = Math.ceil(b.rows.length / 2);
-      return [{ kind: 'table', rows: b.rows.slice(0, half) }, { kind: 'table', rows: b.rows.slice(half) }];
+      // 눕힌 전화기에서 글이 긴 표(개인정보처리방침)는 반으로도 한 화면을 넘어서 셋으로 나누고 두 단에 걸쳐 놓는다.
+      const long = window.innerHeight < 480 && b.rows.flat().join('').length > 240;
+      const size = Math.ceil(b.rows.length / (long ? 3 : 2)), parts: Block[] = [];
+      for (let i = 0; i < b.rows.length; i += size) parts.push({ kind: 'table', rows: b.rows.slice(i, i + size), wide: long });
+      return parts;
     }).map(b => this.block(b, front));
     const body = h('div', { class: `body help-body${blocks.length > 2 ? ' two' : ''}` }, ...blocks);
     const step = h('span', {}, `${page + 1} / ${HELP.length}`);
@@ -317,7 +320,7 @@ export class Ui {
   private block(b: Block, front: Front): HTMLElement {
     if (b.kind === 'say') return talk(b.face, b.text);
     if (b.kind === 'table') {
-      return h('table', { class: 'facts' }, ...b.rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))));
+      return h('table', { class: b.wide ? 'facts wide' : 'facts' }, ...b.rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))));
     }
     const one = (e: Example): HTMLElement => h('div', { class: 'example' },
       h('div', { class: `pair${e.place === 'foundation' ? ' up' : ''}` }, e.on ? cardPic(front, e.on) : h('span', { class: 'slot' }), cardPic(front, e.put)),

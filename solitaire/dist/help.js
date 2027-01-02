@@ -2,6 +2,7 @@ export const isJihee = (f) => f.startsWith('jihee');
 const say = (face, text) => ({ kind: 'say', face, text });
 const table = (...rows) => ({ kind: 'table', rows });
 const examples = (...items) => ({ kind: 'examples', items });
+export const PRIVACY_TITLE = '개인정보처리방침', PRIVACY_URL = 'chobocho.tistory.com/2461551';
 export const HELP = [
     { title: '무엇을 하는 놀이일까', blocks: [
             say('jihee_ask', '카드가 잔뜩 깔려 있네. 어떻게 하면 이기는 거야?'),
@@ -54,6 +55,12 @@ export const HELP = [
             say('jihee_ask', '하다가 창을 닫으면 처음부터 다시 해야 해?'),
             say('bohee_happy', '아니야. 한 수마다 저절로 저장돼. 다시 열고 이어하기를 누르면 그대로 이어져.'),
             table(['저장하는 곳', '지금 쓰는 기기의 브라우저에만 저장합니다. 어디로도 보내지 않습니다.'], ['그림', '카드, 캐릭터, 단추, 이펙트 그림은 AI로 만들었습니다. 클래식 카드는 처음부터 쓰던 그림입니다.'], ['소리', '효과음과 음악은 코드로 만든 소리입니다.'], ['글꼴', 'Noto Sans KR (SIL Open Font License 1.1)']),
+        ] },
+    // 블로그의 방침과 같은 내용이어야 한다. 구글 플레이는 앱 안에서도 방침을 볼 수 있게 하라고 한다.
+    { title: PRIVACY_TITLE, blocks: [
+            say('jihee_ask', '내 정보는 어디로 가?'),
+            say('bohee_book', '아무 데도 가지 않아. 게임의 기록은 이 기기에만 남아.'),
+            table(['시행일', '2027년 1월 2일부터 적용합니다.'], ['수집', '개인정보를 수집하지 않습니다. 가입, 광고, 결제, 이용 분석이 없습니다.'], ['전송', '게임은 어떤 정보도 밖으로 보내지 않습니다. 안드로이드 앱에는 인터넷 접속 권한이 없습니다.'], ['기기에 저장', '두던 판, 통계, 설정을 이 기기에만 저장합니다.'], ['백업', '안드로이드의 백업을 켜 두었다면 내 Google 계정에 백업될 수 있습니다. 개발자는 볼 수 없습니다.'], ['권한', '진동만 씁니다. 설정에서 끌 수 있습니다.'], ['Google Play', 'Google이 자체 방침에 따라 설치와 오류 정보를 처리하고, 그 통계를 개발자에게 보여 줄 수 있습니다.'], ['삭제', '앱이나 사이트의 데이터를 지우거나 앱을 삭제하면 지워집니다. 통계는 통계 화면에서도 지울 수 있습니다.'], ['전문과 문의', PRIVACY_URL]),
         ] },
 ];
 //# sourceMappingURL=help.js.map

@@ -7,7 +7,7 @@ import { FxClock, squash, freezeMs, SLAM_MS } from '../dist/feel.js';
 import { Flights, cardKey, poseOf } from '../dist/flights.js';
 import { defaultSettings, parseSettings } from '../dist/settings.js';
 import { BACKGROUNDS, BACKS, FRONTS, bgImage, frontCell } from '../dist/theme.js';
-import { HELP, isJihee } from '../dist/help.js';
+import { HELP, PRIVACY_TITLE, PRIVACY_URL, isJihee } from '../dist/help.js';
 import { Card, Figure } from '../dist/card.js';
 import { FoundationDeck, TableauDeck, DeckIndex } from '../dist/deck.js';
 import { SolitaireGame } from '../dist/solitaire.js';
@@ -142,6 +142,19 @@ test('도움말: ○/✕ 예시가 진짜 규칙과 같고, 적힌 수가 실제
   const all = JSON.stringify(HELP);
   assert.ok(all.includes(`배경 ${BACKGROUNDS.length}가지, 앞면 ${FRONTS.length}가지, 뒷면 ${BACKS.length}가지`));
   assert.ok(all.includes('AI로 만들었습니다') && all.includes('SIL Open Font License'));
+});
+
+test('도움말: 개인정보처리방침이 있고, 게임이 하는 일과 맞다', () => {
+  const page = HELP.at(-1);
+  assert.equal(page.title, PRIVACY_TITLE);
+  const text = JSON.stringify(page);
+  for (const w of ['시행일', '수집하지 않습니다', '이 기기에만', '백업', '진동', '삭제', PRIVACY_URL]) assert.ok(text.includes(w), w);
+  // "밖으로 보내지 않는다"고 적었다: 통신하는 코드가 생기면 방침부터 고쳐야 한다(assets.ts 의 fetch 는 묶기 전에 제 파일을 읽는 것이다).
+  for (const f of readdirSync(new URL('src/', root)).filter(n => n.endsWith('.ts'))) {
+    const code = readFileSync(new URL(`src/${f}`, root), 'utf8');
+    assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon|EventSource|RTCPeerConnection/.test(code), f);
+    assert.ok(f === 'assets.ts' || !/\bfetch\(/.test(code), f);
+  }
 });
 
 test('자동완성: 한 장씩 올린 결과가 한꺼번에 올린 것과 같다', () => {
