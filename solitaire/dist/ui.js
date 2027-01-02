@@ -8,7 +8,7 @@ import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee } from './help.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.6.3';
+export const VERSION = '2.6.4';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
