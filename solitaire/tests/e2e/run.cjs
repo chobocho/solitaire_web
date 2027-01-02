@@ -78,6 +78,8 @@ const SHOTS = process.argv[2];
     await page.waitForSelector('.result', { timeout: 20000 });
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'win3.png') });
     assert.match(await page.textContent('.result'), /모두 올렸어요/);
+    const easy = await page.evaluate(() => JSON.parse(localStorage['solitaire.stats']).levels.easy);
+    assert.deepEqual([easy.played, easy.won, easy.bestMoves], [1, 1, shadow.moveCount], '이긴 판이 통계에 한 번 들어간다');
     await page.reload(); await page.waitForTimeout(400);
     assert.equal(await page.isVisible('#overlay-continue-btn'), false, '이긴 판은 이어하기에 남지 않는다');
     await done(g, `마우스로 ${n}수를 두어 이김`);

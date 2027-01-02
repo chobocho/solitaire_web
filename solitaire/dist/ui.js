@@ -7,8 +7,9 @@
 import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee } from './help.js';
+import { formatTime, STAT_LEVELS, total, winRate } from './stats.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.6.4';
+export const VERSION = '2.7.0';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
@@ -151,7 +152,7 @@ export class Ui {
             b.setAttribute('aria-pressed', String(s[key]));
             return b;
         };
-        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'), toggle('logo', '시작 로고')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name} · ${backOf(s.back).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
+        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'), toggle('logo', '시작 로고')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name} · ${backOf(s.back).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), this.button('통계', 'ghost', act.stats), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
     }
     /** 화면 꾸미기: 고르는 대로 바로 바뀐다. */
     look(s, change, back) {
@@ -169,6 +170,14 @@ export class Ui {
             ] }))), h('h3', {}, '카드 뒷면'), group('back', 'backs', BACKS.map(b => ({ id: b.id, el: [backPic(b), b.name] }))), h('h3', {}, '배경'), group('bg', 'bgs', BACKGROUNDS.map(b => ({ id: b.id, el: [
                 h('span', { class: 'thumb felt', style: `background-image: url(${assetUrl(bgImage(b.id))})` }), b.name
             ] }))))), back, 620);
+    }
+    // ── 통계 ────────────────────────────────────────────────────────────────
+    /** @param clear 모두 지우는 물음을 띄운다. 지울 것이 없으면 단추도 없다. */
+    stats(s, back, clear) {
+        const all = total(s), rate = (l) => l.played ? `${winRate(l)}%` : '-';
+        const row = (name, l) => h('tr', {}, h('th', { scope: 'row' }, name), ...[l.played, l.won, rate(l), l.bestTime === null ? '-' : formatTime(l.bestTime), l.bestMoves ?? '-'].map(v => h('td', {}, String(v))));
+        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '통계')), h('div', { class: 'body' }, h('dl', { class: 'tiles' }, ...[['둔 판', all.played], ['승률', rate(all)], ['연승', s.streak], ['최고 연승', s.bestStreak]]
+            .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))), h('table', { class: 'records' }, h('thead', {}, h('tr', {}, ...['난이도', '판', '승', '승률', '최고 시간', '최소 이동'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, row('전체', all), ...STAT_LEVELS.map(l => row(l === 'random' ? '랜덤' : DIFFICULTY_LABEL[l], s.levels[l])))), h('p', { class: 'version' }, '포기하거나 두던 판을 버리면 진 판으로 셉니다.'), all.played > 0 && this.button('기록 지우기', 'ghost', clear))), back, 460);
     }
     // ── 도움말 ──────────────────────────────────────────────────────────────
     /**

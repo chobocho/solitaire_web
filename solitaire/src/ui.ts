@@ -8,9 +8,10 @@ import { assetUrl } from './assets.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { HELP, isJihee, type Block, type Example, type Face } from './help.js';
 import type { Settings } from './settings.js';
+import { formatTime, STAT_LEVELS, total, winRate, type LevelStats, type Stats } from './stats.js';
 import { BACKGROUNDS, BACKS, FRONTS, backOf, backgroundOf, bgImage, frontCell, frontOf, type Back, type Front } from './theme.js';
 
-export const VERSION = '2.6.4';
+export const VERSION = '2.7.0';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
@@ -161,7 +162,7 @@ export class Ui {
   // ── 설정 ────────────────────────────────────────────────────────────────
 
   settings(s: Settings, playing: boolean, act: {
-    change: (patch: Partial<Settings>) => void; close: () => void; help: () => void; giveUp: () => void;
+    change: (patch: Partial<Settings>) => void; close: () => void; help: () => void; stats: () => void; giveUp: () => void;
   }): void {
     const again = (): void => this.settings(s, playing, act);
     const toggle = (key: 'sfx' | 'music' | 'vibrate' | 'fx' | 'logo', name: string): HTMLElement => {
@@ -180,6 +181,7 @@ export class Ui {
           h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name} · ${backOf(s.back).name}`), icon('next')),
         h('div', { class: 'pairs' },
           this.button('도움말', 'ghost', act.help),
+          this.button('통계', 'ghost', act.stats),
           playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)),
         h('p', { class: 'version' }, `버전 ${VERSION}`)),
     ), act.close, 440);
@@ -207,6 +209,26 @@ export class Ui {
         group('bg', 'bgs', BACKGROUNDS.map(b => ({ id: b.id, el: [
           h('span', { class: 'thumb felt', style: `background-image: url(${assetUrl(bgImage(b.id))})` }), b.name] })))),
     ), back, 620);
+  }
+
+  // ── 통계 ────────────────────────────────────────────────────────────────
+
+  /** @param clear 모두 지우는 물음을 띄운다. 지울 것이 없으면 단추도 없다. */
+  stats(s: Stats, back: () => void, clear: () => void): void {
+    const all = total(s), rate = (l: LevelStats): string => l.played ? `${winRate(l)}%` : '-';
+    const row = (name: string, l: LevelStats): HTMLElement => h('tr', {}, h('th', { scope: 'row' }, name),
+      ...[l.played, l.won, rate(l), l.bestTime === null ? '-' : formatTime(l.bestTime), l.bestMoves ?? '-'].map(v => h('td', {}, String(v))));
+    this.show(h('div', { class: 'sheet' },
+      h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '통계')),
+      h('div', { class: 'body' },
+        h('dl', { class: 'tiles' }, ...([['둔 판', all.played], ['승률', rate(all)], ['연승', s.streak], ['최고 연승', s.bestStreak]] as const)
+          .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))),
+        h('table', { class: 'records' },
+          h('thead', {}, h('tr', {}, ...['난이도', '판', '승', '승률', '최고 시간', '최소 이동'].map(t => h('th', { scope: 'col' }, t)))),
+          h('tbody', {}, row('전체', all), ...STAT_LEVELS.map(l => row(l === 'random' ? '랜덤' : DIFFICULTY_LABEL[l], s.levels[l])))),
+        h('p', { class: 'version' }, '포기하거나 두던 판을 버리면 진 판으로 셉니다.'),
+        all.played > 0 && this.button('기록 지우기', 'ghost', clear)),
+    ), back, 460);
   }
 
   // ── 도움말 ──────────────────────────────────────────────────────────────
